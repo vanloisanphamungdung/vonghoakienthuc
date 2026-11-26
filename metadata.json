@@ -1,0 +1,6 @@
+{
+  "name": "Vòng Quay Kiến Thức – Knowledge Wheel",
+  "description": "Ứng dụng trò chơi giáo dục tương tác dành cho giáo viên và học sinh: tạo vòng quay kiến thức tùy chỉnh, quản lý câu hỏi đa phương tiện, tổ chức hoạt động dạy học và tính điểm theo đội.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
