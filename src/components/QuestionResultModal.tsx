@@ -13,6 +13,8 @@ import {
   PlusCircle,
   RotateCw,
   Square,
+  Trash2,
+  Undo2,
   Volume2,
   X,
   XCircle,
@@ -49,6 +51,8 @@ interface QuestionResultModalProps {
   gameMode: GameMode;
   activeTeam: TeamItem | null;
   canSpinNext: boolean;
+  isSlotRemoved?: boolean;
+  onToggleSlotRemoved?: (slotId: string) => void;
   onClose: () => void;
   onSpinNext: () => void;
   onMarkOutcome: (outcome: 'correct' | 'wrong') => void;
@@ -68,6 +72,8 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
   gameMode,
   activeTeam,
   canSpinNext,
+  isSlotRemoved = false,
+  onToggleSlotRemoved,
   onClose,
   onSpinNext,
   onMarkOutcome,
@@ -754,8 +760,37 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
               )}
             </div>
 
-            {/* Close & Spin Next */}
-            <div className="flex items-center gap-2 ml-auto">
+            {/* Keep/Remove Toggle, Close & Spin Next */}
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              {onToggleSlotRemoved && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSlotRemoved(slot.id)}
+                  title={
+                    isSlotRemoved
+                      ? 'Câu này đang được loại bỏ khỏi vòng hoa. Bấm để giữ lại.'
+                      : 'Câu này đang được giữ lại trên vòng hoa. Bấm để loại bỏ.'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    isSlotRemoved
+                      ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {isSlotRemoved ? (
+                    <>
+                      <Undo2 className="w-3.5 h-3.5" />
+                      Giữ lại câu này
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                      Loại bỏ câu này
+                    </>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onClose}

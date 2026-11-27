@@ -113,14 +113,11 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
     [activeWheel.settings.backgroundId]
   );
 
-  // Filter available slots when No-Repeat is active
+  // Filter out removed/hidden slots
   const availableSlots = useMemo(() => {
-    if (activeWheel.settings.allowRepeatNumbers) {
-      return activeWheel.slots;
-    }
     const usedSet = new Set(activeWheel.usedSlotIds);
     return activeWheel.slots.filter((s) => !usedSet.has(s.id));
-  }, [activeWheel.slots, activeWheel.usedSlotIds, activeWheel.settings.allowRepeatNumbers]);
+  }, [activeWheel.slots, activeWheel.usedSlotIds]);
 
   const activeTeam = useMemo(() => {
     if (gameMode !== 'teams') return null;
@@ -166,10 +163,12 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
     }
     fireCelebration();
 
-    // Record used slot & quick quiz spin count
-    const nextUsed = activeWheel.usedSlotIds.includes(winner.id)
-      ? activeWheel.usedSlotIds
-      : [...activeWheel.usedSlotIds, winner.id];
+    // Remove slot automatically only when "Loại bỏ câu hỏi đã chọn" mode is active
+    const shouldAutoRemove = !activeWheel.settings.allowRepeatNumbers;
+    const nextUsed =
+      shouldAutoRemove && !activeWheel.usedSlotIds.includes(winner.id)
+        ? [...activeWheel.usedSlotIds, winner.id]
+        : activeWheel.usedSlotIds;
 
     const matchedQ = activeWheel.questions[winner.id] || null;
     const historyId = createId('hist');
@@ -329,7 +328,35 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
   };
 
   const handleSettingsChange = (nextSettings: WheelSettings) => {
-    onUpdateWheel({ ...activeWheel, settings: nextSettings, updatedAt: Date.now() });
+    const switchingToKeepAll =
+      !activeWheel.settings.allowRepeatNumbers && nextSettings.allowRepeatNumbers;
+    onUpdateWheel({
+      ...activeWheel,
+      settings: nextSettings,
+      usedSlotIds: switchingToKeepAll ? [] : activeWheel.usedSlotIds,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleSetRetentionMode = (keepSelected: boolean) => {
+    onUpdateWheel({
+      ...activeWheel,
+      settings: { ...activeWheel.settings, allowRepeatNumbers: keepSelected },
+      usedSlotIds: keepSelected ? [] : activeWheel.usedSlotIds,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleToggleSlotRemoved = (slotId: string) => {
+    const isRemoved = activeWheel.usedSlotIds.includes(slotId);
+    const nextUsed = isRemoved
+      ? activeWheel.usedSlotIds.filter((id) => id !== slotId)
+      : [...activeWheel.usedSlotIds, slotId];
+    onUpdateWheel({
+      ...activeWheel,
+      usedSlotIds: nextUsed,
+      updatedAt: Date.now(),
+    });
   };
 
   const isDarkStage = stageTheme.isDark;
@@ -379,6 +406,38 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
                 {GAME_MODE_LABELS[mode].label}
               </button>
             ))}
+          </div>
+
+          {/* Keep vs Remove Selected Question Segmented Control */}
+          <div
+            className="flex items-center gap-1 p-1 bg-white/90 border border-slate-200 rounded-xl shadow-xs"
+            role="group"
+            aria-label="Chế độ giữ lại hoặc loại bỏ câu hỏi đã chọn"
+          >
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => handleSetRetentionMode(true)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeWheel.settings.allowRepeatNumbers
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Giữ lại câu đã chọn
+            </button>
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => handleSetRetentionMode(false)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                !activeWheel.settings.allowRepeatNumbers
+                  ? 'bg-amber-600 text-white'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Loại bỏ câu đã chọn
+            </button>
           </div>
         </div>
 
@@ -507,8 +566,10 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
           <span aria-hidden="true">·</span>
           <span className="tabular-nums font-semibold">
             {activeWheel.settings.allowRepeatNumbers
-              ? `${activeWheel.slots.length} ô (cho phép quay trùng)`
-              : `Còn ${availableSlots.length}/${activeWheel.slots.length} số chưa quay`}
+              ? activeWheel.usedSlotIds.length > 0
+                ? `Giữ lại câu đã chọn · Còn ${availableSlots.length}/${activeWheel.slots.length} câu`
+                : `${activeWheel.slots.length} câu (giữ lại câu đã chọn)`
+              : `Loại bỏ câu đã chọn · Còn ${availableSlots.length}/${activeWheel.slots.length} câu`}
           </span>
         </div>
       </div>
@@ -756,26 +817,49 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
 
                 {/* Remaining / Used Numbers Overview */}
                 <div className="pt-3 border-t border-slate-100 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>Trạng thái các số trên vòng quay</span>
-                    <span className="tabular-nums text-slate-500">
-                      Đã quay {activeWheel.usedSlotIds.length}/{activeWheel.slots.length}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                    <span>Trạng thái câu hỏi trên vòng hoa</span>
+                    <div className="flex items-center gap-2">
+                      {activeWheel.usedSlotIds.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={isSpinning}
+                          onClick={handleResetWheelSession}
+                          className="text-blue-600 hover:underline whitespace-nowrap"
+                        >
+                          Khôi phục tất cả
+                        </button>
+                      )}
+                      <span className="tabular-nums text-slate-500">
+                        Còn {availableSlots.length}/{activeWheel.slots.length}
+                      </span>
+                    </div>
                   </div>
+                  <p className="text-[11px] text-slate-500">
+                    Bấm vào từng số để chủ động loại bỏ hoặc giữ lại trên vòng hoa.
+                  </p>
                   <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
                     {activeWheel.slots.map((s) => {
-                      const isUsed = activeWheel.usedSlotIds.includes(s.id);
+                      const isRemoved = activeWheel.usedSlotIds.includes(s.id);
                       return (
-                        <span
+                        <button
                           key={s.id}
-                          className={`inline-flex items-center justify-center min-w-[2rem] h-7 px-2 rounded-lg text-xs font-semibold tabular-nums border ${
-                            isUsed
-                              ? 'bg-slate-100 text-slate-400 border-slate-200 line-through'
-                              : 'bg-white text-slate-800 border-slate-200'
+                          type="button"
+                          disabled={isSpinning}
+                          onClick={() => handleToggleSlotRemoved(s.id)}
+                          title={
+                            isRemoved
+                              ? 'Đang loại bỏ · Bấm để giữ lại trên vòng hoa'
+                              : 'Đang giữ lại · Bấm để loại bỏ khỏi vòng hoa'
+                          }
+                          className={`inline-flex items-center justify-center min-w-[2rem] h-7 px-2 rounded-lg text-xs font-semibold tabular-nums border transition-colors ${
+                            isRemoved
+                              ? 'bg-slate-100 text-slate-400 border-slate-200 line-through hover:bg-slate-200'
+                              : 'bg-white text-slate-800 border-slate-200 hover:border-blue-400 hover:bg-blue-50/40'
                           }`}
                         >
                           {s.label}
-                        </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -796,6 +880,8 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
         gameMode={gameMode}
         activeTeam={activeTeam}
         canSpinNext={availableSlots.length > 0}
+        isSlotRemoved={winningSlot ? activeWheel.usedSlotIds.includes(winningSlot.id) : false}
+        onToggleSlotRemoved={handleToggleSlotRemoved}
         onClose={() => setResultModalOpen(false)}
         onSpinNext={handleSpinNextFromModal}
         onMarkOutcome={handleMarkOutcomeInModal}

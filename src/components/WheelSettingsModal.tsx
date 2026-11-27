@@ -493,20 +493,47 @@ export const WheelSettingsModal: React.FC<WheelSettingsModalProps> = ({
             <h3 className="text-sm font-bold text-slate-900">Quy tắc hiển thị và Tính điểm</h3>
 
             <div className="space-y-2.5">
-              <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3 cursor-pointer">
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
                 <div>
-                  <div className="text-xs font-bold text-slate-800">Cho phép quay lại số đã xuất hiện</div>
+                  <div className="text-xs font-bold text-slate-900">
+                    Chế độ giữ lại hoặc loại bỏ câu hỏi đã chọn
+                  </div>
                   <div className="text-xs text-slate-500">
-                    Tắt tùy chọn này để mỗi số chỉ xuất hiện một lần trong phiên chơi
+                    Chọn cách xử lý câu hỏi sau mỗi lượt vòng hoa dừng lại
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={settings.allowRepeatNumbers}
-                  onChange={(e) => patch({ allowRepeatNumbers: e.target.checked })}
-                  className="rounded text-blue-600 w-4 h-4"
-                />
-              </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => patch({ allowRepeatNumbers: true })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      settings.allowRepeatNumbers
+                        ? 'border-blue-600 bg-blue-50/70 text-blue-950'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Giữ lại câu hỏi đã chọn</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">
+                      Câu hỏi vẫn ở lại trên vòng hoa, có thể quay lại ở các lượt sau
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => patch({ allowRepeatNumbers: false })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      !settings.allowRepeatNumbers
+                        ? 'border-blue-600 bg-blue-50/70 text-blue-950'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">Loại bỏ câu hỏi đã chọn</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">
+                      Tự động ẩn câu hỏi đã quay khỏi vòng hoa để tránh lặp lại
+                    </div>
+                  </button>
+                </div>
+              </div>
 
               <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3 cursor-pointer">
                 <div>
