@@ -17,6 +17,7 @@ import {
   WheelSlot,
   createId,
 } from '../types/wheel';
+import { getPopulatedSlotIds } from '../utils/formatters';
 import { BulkImportModal } from './BulkImportModal';
 import { EducationSelector } from './EducationSelector';
 import { QuestionEditorPanel } from './QuestionEditorPanel';
@@ -46,6 +47,11 @@ export const WheelEditorView: React.FC<WheelEditorViewProps> = ({
   const [bulkStartNumber, setBulkStartNumber] = useState<string>('1');
   const [newSlotLabel, setNewSlotLabel] = useState('');
   const [showBulkModal, setShowBulkModal] = useState(false);
+
+  const populatedSlotIds = useMemo(
+    () => getPopulatedSlotIds(wheel.slots, wheel.questions),
+    [wheel.slots, wheel.questions]
+  );
 
   // Detect duplicate or empty slot labels
   const duplicateLabels = useMemo(() => {
@@ -568,7 +574,7 @@ export const WheelEditorView: React.FC<WheelEditorViewProps> = ({
               )}
             </div>
 
-            <div className="flex justify-center py-2">
+            <div className="flex flex-col items-center py-2 gap-2">
               <WheelCanvas
                 slots={wheel.slots}
                 paletteId={wheel.settings.paletteId}
@@ -581,7 +587,13 @@ export const WheelEditorView: React.FC<WheelEditorViewProps> = ({
                 size={340}
                 interactive={false}
                 showCenterButton={false}
+                populatedSlotIds={populatedSlotIds}
               />
+              {wheel.slots.length > 0 && (
+                <p className="text-xs text-slate-500 text-center tabular-nums">
+                  Cánh hoa nở trang trí (đã gắn câu hỏi): {populatedSlotIds.length}/{wheel.slots.length} ô
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100">
@@ -628,6 +640,7 @@ export const WheelEditorView: React.FC<WheelEditorViewProps> = ({
         <QuestionEditorPanel
           slots={wheel.slots}
           questions={wheel.questions}
+          paletteId={wheel.settings.paletteId}
           onUpdateQuestion={handleUpdateQuestion}
           onOpenBulkImport={() => setShowBulkModal(true)}
         />

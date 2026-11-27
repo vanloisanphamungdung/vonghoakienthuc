@@ -19,13 +19,16 @@ import {
 } from '../types/wheel';
 import {
   extractYouTubeEmbedUrl,
+  getPopulatedSlotIds,
   hasMeaningfulQuestionContent,
 } from '../utils/formatters';
 import { RichTextEditor } from './RichTextEditor';
+import { WheelCanvas } from './WheelCanvas';
 
 interface QuestionEditorPanelProps {
   slots: WheelSlot[];
   questions: Record<string, QuestionItem>;
+  paletteId: string;
   onUpdateQuestion: (slotId: string, updated: QuestionItem | null) => void;
   onOpenBulkImport: () => void;
 }
@@ -33,6 +36,7 @@ interface QuestionEditorPanelProps {
 export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
   slots,
   questions,
+  paletteId,
   onUpdateQuestion,
   onOpenBulkImport,
 }) => {
@@ -69,14 +73,19 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
     );
   }, [activeSlot, questions]);
 
-  const missingCount = useMemo(() => {
-    return slots.filter((s) => !hasMeaningfulQuestionContent(questions[s.id]?.contentHtml)).length;
-  }, [slots, questions]);
+  const populatedSlotIds = useMemo(
+    () => getPopulatedSlotIds(slots, questions),
+    [slots, questions]
+  );
+
+  const missingCount = slots.length - populatedSlotIds.length;
 
   const filteredSlots = useMemo(() => {
     return slots.filter((slot) => {
       const q = questions[slot.id];
-      const hasContent = hasMeaningfulQuestionContent(q?.contentHtml);
+      const hasContent =
+        hasMeaningfulQuestionContent(q?.contentHtml) ||
+        Boolean(q?.image || q?.audio || q?.video);
       if (filterStatus === 'missing' && hasContent) return false;
       if (filterStatus === 'filled' && !hasContent) return false;
       if (slotSearch.trim()) {
@@ -234,10 +243,12 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
             </button>
           </div>
 
-          <div className="max-h-[540px] overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[340px] overflow-y-auto divide-y divide-slate-100">
             {filteredSlots.map((slot) => {
               const q = questions[slot.id];
-              const isFilled = hasMeaningfulQuestionContent(q?.contentHtml);
+              const isFilled =
+                hasMeaningfulQuestionContent(q?.contentHtml) ||
+                Boolean(q?.image || q?.audio || q?.video);
               const isSelected = activeSlot?.id === slot.id;
               return (
                 <button
@@ -287,6 +298,29 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
                 Không có số nào phù hợp bộ lọc.
               </div>
             )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 flex flex-col items-center space-y-2">
+            <div className="w-full flex items-center justify-between text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Xem trước cánh hoa</span>
+              <span className="tabular-nums font-semibold text-emerald-700">
+                {populatedSlotIds.length}/{slots.length} ô nở hoa
+              </span>
+            </div>
+            <WheelCanvas
+              slots={slots}
+              paletteId={paletteId}
+              spinDurationSec={5}
+              spinSpeed="normal"
+              spinSoundEnabled={false}
+              spinSoundStyle="classic_tick"
+              isSpinning={false}
+              onSpinComplete={() => {}}
+              size={240}
+              interactive={false}
+              showCenterButton={false}
+              populatedSlotIds={populatedSlotIds}
+            />
           </div>
         </div>
 

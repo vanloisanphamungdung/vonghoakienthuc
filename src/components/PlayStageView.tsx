@@ -28,7 +28,7 @@ import {
   WheelSlot,
   createId,
 } from '../types/wheel';
-import { stripHtmlToText } from '../utils/formatters';
+import { getPopulatedSlotIds, stripHtmlToText } from '../utils/formatters';
 import { soundEngine } from '../utils/sound';
 import { QuestionResultModal } from './QuestionResultModal';
 import { WheelCanvas } from './WheelCanvas';
@@ -118,6 +118,11 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
     const usedSet = new Set(activeWheel.usedSlotIds);
     return activeWheel.slots.filter((s) => !usedSet.has(s.id));
   }, [activeWheel.slots, activeWheel.usedSlotIds]);
+
+  const populatedSlotIds = useMemo(
+    () => getPopulatedSlotIds(availableSlots, activeWheel.questions),
+    [availableSlots, activeWheel.questions]
+  );
 
   const activeTeam = useMemo(() => {
     if (gameMode !== 'teams') return null;
@@ -638,6 +643,7 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
                   onSpinComplete={handleSpinComplete}
                   size={isFullscreen ? 580 : 510}
                   externalSpinTrigger={spinTrigger}
+                  populatedSlotIds={populatedSlotIds}
                 />
 
                 <button

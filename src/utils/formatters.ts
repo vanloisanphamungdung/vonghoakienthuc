@@ -117,6 +117,25 @@ export function hasMeaningfulQuestionContent(html?: string): boolean {
   return stripHtmlToText(html).length > 0;
 }
 
+export function getPopulatedSlotIds(
+  slots: { id: string }[],
+  questions: Record<
+    string,
+    { contentHtml?: string; image?: unknown; audio?: unknown; video?: unknown } | undefined
+  >
+): string[] {
+  return slots
+    .filter((s) => {
+      const q = questions[s.id];
+      if (!q) return false;
+      return (
+        hasMeaningfulQuestionContent(q.contentHtml) ||
+        Boolean(q.image || q.audio || q.video)
+      );
+    })
+    .map((s) => s.id);
+}
+
 export function extractYouTubeEmbedUrl(url: string): string | null {
   try {
     const u = new URL(url.trim());
