@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Square, Volume2, X } from 'lucide-react';
 import {
+  BGM_STYLE_OPTIONS,
   BgmStyle,
   CelebrationEffect,
   STAGE_BACKGROUNDS,
@@ -29,16 +30,21 @@ export const WheelSettingsModal: React.FC<WheelSettingsModalProps> = ({
 }) => {
   const [testingMode, setTestingMode] = useState<'question' | 'answer' | null>(null);
   const [testingState, setTestingState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [isPreviewingBgm, setIsPreviewingBgm] = useState(false);
   const [voiceError, setVoiceError] = useState('');
 
   useEffect(() => {
     if (!isOpen) {
       stopAiSpeech();
+      if (isPreviewingBgm) {
+        soundEngine.stopBgm();
+        setIsPreviewingBgm(false);
+      }
       setTestingMode(null);
       setTestingState('idle');
       setVoiceError('');
     }
-  }, [isOpen]);
+  }, [isOpen, isPreviewingBgm]);
 
   if (!isOpen) return null;
 
@@ -301,25 +307,105 @@ export const WheelSettingsModal: React.FC<WheelSettingsModalProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
-                <label className="flex items-center justify-between text-xs font-bold text-slate-800 cursor-pointer">
-                  <span>Nhạc nền nhẹ nhàng</span>
-                  <input
-                    type="checkbox"
-                    checked={settings.bgmEnabled}
-                    onChange={(e) => patch({ bgmEnabled: e.target.checked })}
-                    className="rounded text-blue-600"
-                  />
-                </label>
-                <select
-                  disabled={!settings.bgmEnabled}
-                  value={settings.bgmStyle}
-                  onChange={(e) => patch({ bgmStyle: e.target.value as BgmStyle })}
-                  className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs bg-white disabled:opacity-50"
-                >
-                  <option value="gentle_focus">Giai điệu tập trung</option>
-                  <option value="playful_marimba">Marimba vui tươi</option>
-                </select>
+              <div className="sm:col-span-3 rounded-xl border border-slate-200 p-4 space-y-3 bg-slate-50/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.bgmEnabled}
+                        onChange={(e) => {
+                          const nextEnabled = e.target.checked;
+                          patch({ bgmEnabled: nextEnabled });
+                          if (!nextEnabled && isPreviewingBgm) {
+                            soundEngine.stopBgm();
+                            setIsPreviewingBgm(false);
+                          }
+                        }}
+                        className="rounded text-blue-600 w-4 h-4"
+                      />
+                      <span>Nhạc nền trò chơi sôi động</span>
+                    </label>
+                    <p className="text-[11px] text-slate-500 mt-0.5 pl-6">
+                      Tự động nhỏ tiếng êm ái khi giọng đọc AI đang đọc câu hỏi hoặc phản hồi đáp án
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isPreviewingBgm) {
+                        soundEngine.stopBgm();
+                        setIsPreviewingBgm(false);
+                      } else {
+                        soundEngine.startBgm(settings.bgmStyle, settings.bgmVolume ?? 0.7);
+                        setIsPreviewingBgm(true);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                  >
+                    {isPreviewingBgm ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-current text-red-600" />
+                        Dừng nghe thử
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                        Nghe thử nhạc nền
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <div className="sm:col-span-7">
+                    <select
+                      disabled={!settings.bgmEnabled && !isPreviewingBgm}
+                      value={settings.bgmStyle}
+                      onChange={(e) => {
+                        const nextStyle = e.target.value as BgmStyle;
+                        patch({ bgmStyle: nextStyle });
+                        if (isPreviewingBgm) {
+                          soundEngine.startBgm(nextStyle, settings.bgmVolume ?? 0.7);
+                        }
+                      }}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold bg-white disabled:opacity-50"
+                    >
+                      {BGM_STYLE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-5 flex items-center gap-2.5">
+                    <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                      Âm lượng
+                    </span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={Math.round((settings.bgmVolume ?? 0.7) * 100)}
+                      onChange={(e) => {
+                        const nextVol = Number(e.target.value) / 100;
+                        patch({ bgmVolume: nextVol });
+                        soundEngine.setBgmVolume(nextVol);
+                      }}
+                      className="flex-1 accent-blue-600"
+                    />
+                    <span className="text-xs font-mono font-bold text-slate-700 tabular-nums w-9 text-right">
+                      {Math.round((settings.bgmVolume ?? 0.7) * 100)}%
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-600">
+                  {BGM_STYLE_OPTIONS.find((b) => b.id === settings.bgmStyle)?.description}
+                </p>
               </div>
             </div>
 

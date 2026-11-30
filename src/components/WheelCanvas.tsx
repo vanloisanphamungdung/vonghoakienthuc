@@ -35,58 +35,64 @@ const WREATH_FLOWER_THEMES = [
 
 const SLICE_PETAL_THEMES = [
   {
-    outerPetal: '#FF4D8D', // Hồng cánh sen rực rỡ
-    innerPetal: '#FFE4F0',
+    outerPetal: '#FF3E83', // Hồng sen rực rỡ
+    innerPetal: '#FFE4F2',
     bud: '#FACC15',
     pearlA: '#38BDF8',
     pearlB: '#FDE047',
+    pearlC: '#C084FC',
     stamen: '#F59E0B',
-    veilTint: '#FCE7F3',
+    veilTint: '#FBCFE8',
   },
   {
     outerPetal: '#FACC15', // Vàng mai rạng rỡ
-    innerPetal: '#FFEDD5',
+    innerPetal: '#FFF7ED',
     bud: '#FB7185',
     pearlA: '#EC4899',
     pearlB: '#34D399',
+    pearlC: '#38BDF8',
     stamen: '#EA580C',
-    veilTint: '#FEF9C3',
+    veilTint: '#FEF08A',
   },
   {
     outerPetal: '#A855F7', // Tím oải hương nổi bật
-    innerPetal: '#F5D0FE',
+    innerPetal: '#FAE8FF',
     bud: '#38BDF8',
     pearlA: '#FACC15',
     pearlB: '#FB7185',
+    pearlC: '#4ADE80',
     stamen: '#F59E0B',
-    veilTint: '#F3E8FF',
+    veilTint: '#E9D5FF',
   },
   {
     outerPetal: '#06B6D4', // Xanh ngọc bích tươi
-    innerPetal: '#CFFAFE',
-    bud: '#F472B6',
+    innerPetal: '#ECFEFF',
+    bud: '#FF4D8D',
     pearlA: '#FDE047',
     pearlB: '#C084FC',
+    pearlC: '#FB7185',
     stamen: '#F97316',
-    veilTint: '#ECFEFF',
+    veilTint: '#BAE6FD',
   },
   {
-    outerPetal: '#FB7185', // Đỏ san hô tươi tắn
+    outerPetal: '#FB7185', // San hô tươi tắn
     innerPetal: '#FEF3C7',
-    bud: '#A78BFA',
+    bud: '#A855F7',
     pearlA: '#4ADE80',
     pearlB: '#FDE047',
+    pearlC: '#38BDF8',
     stamen: '#D97706',
-    veilTint: '#FFE4E6',
+    veilTint: '#FECDD3',
   },
   {
     outerPetal: '#10B981', // Lục bảo rực sáng
-    innerPetal: '#FEF08A',
+    innerPetal: '#FEF9C3',
     bud: '#F43F5E',
     pearlA: '#FB7185',
     pearlB: '#38BDF8',
+    pearlC: '#FACC15',
     stamen: '#F59E0B',
-    veilTint: '#D1FAE5',
+    veilTint: '#A7F3D0',
   },
 ];
 
@@ -101,19 +107,21 @@ function hexToRgb(hex: string): [number, number, number] {
 function pickContrastingPetalTheme(sliceHex: string, index: number) {
   const [sr, sg, sb] = hexToRgb(sliceHex);
   let bestTheme = SLICE_PETAL_THEMES[index % SLICE_PETAL_THEMES.length];
+  let bestIndex = index % SLICE_PETAL_THEMES.length;
   let bestScore = -1;
   for (let offset = 0; offset < SLICE_PETAL_THEMES.length; offset++) {
-    const candidate = SLICE_PETAL_THEMES[(index + offset) % SLICE_PETAL_THEMES.length];
+    const candidateIdx = (index + offset) % SLICE_PETAL_THEMES.length;
+    const candidate = SLICE_PETAL_THEMES[candidateIdx];
     const [pr, pg, pb] = hexToRgb(candidate.outerPetal);
     const dist = Math.hypot(sr - pr, sg - pg, sb - pb);
-    // Prefer strong color distance so blossoms pop vibrantly against slice fill
     if (dist > bestScore) {
       bestScore = dist;
       bestTheme = candidate;
+      bestIndex = candidateIdx;
     }
-    if (dist >= 185) break;
+    if (dist >= 195) break;
   }
-  return bestTheme;
+  return { ...bestTheme, themeIndex: bestIndex };
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, angleFromTopDeg: number) {
@@ -185,6 +193,179 @@ function spinEasing(t: number): number {
     return a * t * t;
   }
   return 1 - b * Math.pow(1 - t, 4);
+}
+
+function renderPinkLotus(x: number, y: number, rotDeg: number, scale: number) {
+  return (
+    <g transform={`translate(${x.toFixed(2)}, ${y.toFixed(2)}) rotate(${rotDeg}) scale(${scale})`}>
+      {/* Back upper-left, center, and upper-right petals */}
+      <path
+        d="M -2 4 C -14 0, -21 -8, -19 -14 C -11 -13, -4 -6, -1 2 Z"
+        fill="url(#lotusPinkBack)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M 2 4 C 14 0, 21 -8, 19 -14 C 11 -13, 4 -6, 1 2 Z"
+        fill="url(#lotusPinkBack)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M -5 1 C -9 -8, -6 -16, -2 -19 C 3 -15, 6 -8, 4 1 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M -1 2 C 0 -7, 3 -15, 7 -18 C 11 -12, 9 -4, 3 2 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+
+      {/* Golden yellow lotus seedpod (Đài sen vàng) */}
+      <path d="M -4.2 2 L -5.4 -4.2 L 5.4 -4.2 L 4.2 2 Z" fill="#FACC15" />
+      <ellipse cx="0" cy="-4.3" rx="5.4" ry="2.4" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.65" />
+      <circle cx="-2.4" cy="-4.3" r="0.65" fill="#D97706" />
+      <circle cx="0" cy="-4.6" r="0.65" fill="#D97706" />
+      <circle cx="2.4" cy="-4.3" r="0.65" fill="#D97706" />
+      <circle cx="-1.2" cy="-3.5" r="0.6" fill="#D97706" />
+      <circle cx="1.2" cy="-3.5" r="0.6" fill="#D97706" />
+
+      {/* Outer spreading left & right petals */}
+      <path
+        d="M -3 6 C -15 7, -23 2, -23 -3 C -15 -4, -7 0, -2 5 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M 3 6 C 15 7, 23 2, 23 -3 C 15 -4, 7 0, 2 5 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+
+      {/* Inner cupped front petals */}
+      <path
+        d="M -2 5 C -8 2, -9 -6, -4 -10 C 1 -6, 2 1, 0 5 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.85"
+      />
+      <path
+        d="M 0 5 C 1 -2, 6 -8, 11 -10 C 12 -3, 8 3, 2 6 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.85"
+      />
+
+      {/* Lower front cupped & base petals */}
+      <path
+        d="M -2 5 C -6 10, -12 11, -15 8 C -11 4, -6 3, -2 5 Z"
+        fill="url(#lotusPinkBack)"
+        stroke="#FFFFFF"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M 1 5 C 4 11, 11 12, 15 9 C 12 4, 6 3, 1 5 Z"
+        fill="url(#lotusPinkBack)"
+        stroke="#FFFFFF"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M -5 4 C -11 7, -6 13, 0 14 C 6 13, 7 7, 1 4 Z"
+        fill="url(#lotusPinkFront)"
+        stroke="#FFFFFF"
+        strokeWidth="0.9"
+      />
+    </g>
+  );
+}
+
+function renderBlueLotus(x: number, y: number, rotDeg: number, scale: number) {
+  return (
+    <g transform={`translate(${x.toFixed(2)}, ${y.toFixed(2)}) rotate(${rotDeg}) scale(${scale})`}>
+      {/* Lower horizontal base petals */}
+      <path
+        d="M 0 4 C -7 4, -14 3, -17 1 C -12 -1, -5 0, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.62"
+        stroke="#FFFFFF"
+        strokeOpacity="0.72"
+        strokeWidth="0.65"
+      />
+      <path
+        d="M 0 4 C 7 4, 14 3, 17 1 C 12 -1, 5 0, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.62"
+        stroke="#FFFFFF"
+        strokeOpacity="0.72"
+        strokeWidth="0.65"
+      />
+      {/* Wide spreading middle side petals */}
+      <path
+        d="M 0 4 C -11 3, -18 -2, -21 -8 C -13 -8, -5 -3, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.64"
+        stroke="#FFFFFF"
+        strokeOpacity="0.75"
+        strokeWidth="0.7"
+      />
+      <path
+        d="M 0 4 C 11 3, 18 -2, 21 -8 C 13 -8, 5 -3, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.64"
+        stroke="#FFFFFF"
+        strokeOpacity="0.75"
+        strokeWidth="0.7"
+      />
+      {/* Upper-side pointed petals */}
+      <path
+        d="M 0 4 C -10 -1, -13 -9, -12 -16 C -6 -12, -2 -5, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.68"
+        stroke="#FFFFFF"
+        strokeOpacity="0.78"
+        strokeWidth="0.7"
+      />
+      <path
+        d="M 0 4 C 10 -1, 13 -9, 12 -16 C 6 -12, 2 -5, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.68"
+        stroke="#FFFFFF"
+        strokeOpacity="0.78"
+        strokeWidth="0.7"
+      />
+      {/* Inner overlapping cupped petals */}
+      <path
+        d="M 0 4 C -6 -2, -7 -9, -4 -14 C 0 -9, 2 -3, 0 4 Z"
+        fill="url(#lotusBlueDeep)"
+        fillOpacity="0.66"
+        stroke="#FFFFFF"
+        strokeOpacity="0.72"
+        strokeWidth="0.65"
+      />
+      <path
+        d="M 0 4 C 6 -2, 7 -9, 4 -14 C 0 -9, -2 -3, 0 4 Z"
+        fill="url(#lotusBlueDeep)"
+        fillOpacity="0.66"
+        stroke="#FFFFFF"
+        strokeOpacity="0.72"
+        strokeWidth="0.65"
+      />
+      {/* Tall pointed center petal */}
+      <path
+        d="M 0 4 C -6 -3, -6 -12, 0 -19 C 6 -12, 6 -3, 0 4 Z"
+        fill="url(#lotusBluePetal)"
+        fillOpacity="0.72"
+        stroke="#FFFFFF"
+        strokeOpacity="0.85"
+        strokeWidth="0.75"
+      />
+    </g>
+  );
 }
 
 export const WheelCanvas: React.FC<WheelCanvasProps> = ({
@@ -487,11 +668,12 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
             </radialGradient>
 
             <radialGradient id="fullPetalBloom" gradientUnits="userSpaceOnUse" cx="300" cy="300" r="260">
-              <stop offset="23%" stopColor="#FFFBEB" stopOpacity="0.34" />
-              <stop offset="52%" stopColor="#FFFFFF" stopOpacity="0.06" />
-              <stop offset="78%" stopColor="#FDE047" stopOpacity="0.18" />
-              <stop offset="94%" stopColor="#F472B6" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.32" />
+              <stop offset="23%" stopColor="#FEF08A" stopOpacity="0.44" />
+              <stop offset="44%" stopColor="#38BDF8" stopOpacity="0.12" />
+              <stop offset="62%" stopColor="#FFFFFF" stopOpacity="0.16" />
+              <stop offset="80%" stopColor="#FDE047" stopOpacity="0.28" />
+              <stop offset="93%" stopColor="#F472B6" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.42" />
             </radialGradient>
 
             <radialGradient id="hubButtonGrad" cx="35%" cy="28%" r="72%">
@@ -509,6 +691,31 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
               <stop offset="0%" stopColor="#FB7185" />
               <stop offset="50%" stopColor="#E11D48" />
               <stop offset="100%" stopColor="#9F1239" />
+            </linearGradient>
+
+            <linearGradient id="lotusPinkFront" x1="50%" y1="100%" x2="50%" y2="0%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="32%" stopColor="#FBCFE8" />
+              <stop offset="72%" stopColor="#F472B6" />
+              <stop offset="100%" stopColor="#E879F9" />
+            </linearGradient>
+
+            <linearGradient id="lotusPinkBack" x1="50%" y1="100%" x2="50%" y2="0%">
+              <stop offset="0%" stopColor="#FDF2F8" />
+              <stop offset="45%" stopColor="#F472B6" />
+              <stop offset="100%" stopColor="#D946EF" />
+            </linearGradient>
+
+            <linearGradient id="lotusBluePetal" x1="50%" y1="100%" x2="50%" y2="0%">
+              <stop offset="0%" stopColor="#0369A1" />
+              <stop offset="48%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#E0F2FE" />
+            </linearGradient>
+
+            <linearGradient id="lotusBlueDeep" x1="50%" y1="100%" x2="50%" y2="0%">
+              <stop offset="0%" stopColor="#1D4ED8" />
+              <stop offset="55%" stopColor="#0284C7" />
+              <stop offset="100%" stopColor="#7DD3FC" />
             </linearGradient>
           </defs>
 
@@ -612,74 +819,175 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                       const theme = SLICE_PETAL_THEMES[idx % SLICE_PETAL_THEMES.length];
                       const blossomCenter = polarToCartesian(300, 300, 224, deg);
                       const innerBud = polarToCartesian(300, 300, 96, deg);
+                      const midSideL = polarToCartesian(300, 300, 178, deg - 19);
+                      const midSideR = polarToCartesian(300, 300, 178, deg + 19);
                       return (
                         <g key={deg}>
                           <path
-                            d={describePetalVeilPath(300, 300, 72, 250, deg, 24)}
+                            d={describePetalVeilPath(300, 300, 70, 252, deg, 24)}
                             fill={theme.veilTint}
-                            fillOpacity="0.24"
+                            fillOpacity="0.4"
                           />
-                          <g transform={`translate(${innerBud.x.toFixed(1)}, ${innerBud.y.toFixed(1)}) rotate(${deg})`}>
-                            {[0, 72, 144, 216, 288].map((a) => (
+                          <path
+                            d={describePetalVeilPath(300, 300, 82, 244, deg - 17, 13)}
+                            fill={theme.pearlA}
+                            fillOpacity="0.46"
+                            stroke="#FFFFFF"
+                            strokeOpacity="0.7"
+                            strokeWidth="1"
+                          />
+                          <path
+                            d={describePetalVeilPath(300, 300, 82, 244, deg + 17, 13)}
+                            fill={theme.pearlC}
+                            fillOpacity="0.46"
+                            stroke="#FFFFFF"
+                            strokeOpacity="0.7"
+                            strokeWidth="1"
+                          />
+                          {/* Hoa 5 cánh hai bên cánh hoa */}
+                          {[
+                            { pos: midSideL, color: theme.pearlB },
+                            { pos: midSideR, color: theme.bud },
+                          ].map((ms, msIdx) => (
+                            <g
+                              key={msIdx}
+                              transform={`translate(${ms.pos.x.toFixed(1)}, ${ms.pos.y.toFixed(1)}) rotate(${deg})`}
+                            >
+                              {[0, 72, 144, 216, 288].map((a) => (
+                                <ellipse
+                                  key={a}
+                                  cx="0"
+                                  cy="-5.2"
+                                  rx="3.4"
+                                  ry="5.2"
+                                  fill={ms.color}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="0.95"
+                                  transform={`rotate(${a})`}
+                                />
+                              ))}
+                              <circle cx="0" cy="0" r="2.6" fill="#FEF08A" stroke="#FFFFFF" strokeWidth="0.8" />
+                            </g>
+                          ))}
+                          {/* Nụ hoa 10 cánh hai tầng có lá xanh gần tâm */}
+                          <g transform={`translate(${innerBud.x.toFixed(1)}, ${innerBud.y.toFixed(1)}) rotate(${deg}) scale(1.18)`}>
+                            <path d="M -3 3 C -13 -3, -15 5, -6 8 Z" fill="#22C55E" stroke="#FFFFFF" strokeWidth="0.9" />
+                            <path d="M 3 3 C 13 -3, 15 5, 6 8 Z" fill="#4ADE80" stroke="#FFFFFF" strokeWidth="0.9" />
+                            {[36, 108, 180, 252, 324].map((a) => (
                               <ellipse
-                                key={a}
+                                key={`hb-${a}`}
                                 cx="0"
-                                cy="-4.8"
-                                rx="3"
-                                ry="4.5"
-                                fill={theme.bud}
+                                cy="-7.2"
+                                rx="3.4"
+                                ry="5.6"
+                                fill={theme.pearlA}
                                 stroke="#FFFFFF"
                                 strokeWidth="0.9"
                                 transform={`rotate(${a})`}
                               />
                             ))}
-                            <circle cx="0" cy="0" r="2.6" fill="#FFFFFF" />
+                            {[0, 72, 144, 216, 288].map((a) => (
+                              <ellipse
+                                key={a}
+                                cx="0"
+                                cy="-5.4"
+                                rx="3.5"
+                                ry="5.2"
+                                fill={theme.bud}
+                                stroke="#FFFFFF"
+                                strokeWidth="1"
+                                transform={`rotate(${a})`}
+                              />
+                            ))}
+                            <circle cx="0" cy="0" r="3" fill="#FFFFFF" />
+                            <circle cx="0" cy="0" r="1.8" fill={theme.stamen} />
                           </g>
+                          {/* Bông hoa sặc sỡ nhiều tầng cánh lớn */}
                           <g
-                            transform={`translate(${blossomCenter.x.toFixed(1)}, ${blossomCenter.y.toFixed(1)}) rotate(${deg})`}
+                            transform={`translate(${blossomCenter.x.toFixed(1)}, ${blossomCenter.y.toFixed(1)}) rotate(${deg}) scale(1.36)`}
                           >
-                            <path d="M -7 3 C -17 -3, -20 6, -11 9 Z" fill="#22C55E" stroke="#FFFFFF" strokeWidth="1" />
-                            <path d="M 7 3 C 17 -3, 20 6, 11 9 Z" fill="#4ADE80" stroke="#FFFFFF" strokeWidth="1" />
+                            <path d="M -7 3 C -19 -4, -22 6, -12 10 Z" fill="#16A34A" stroke="#FFFFFF" strokeWidth="1.1" />
+                            <path d="M 7 3 C 19 -4, 22 6, 12 10 Z" fill="#4ADE80" stroke="#FFFFFF" strokeWidth="1.1" />
+                            {[36, 108, 180, 252, 324].map((pAngle) => (
+                              <ellipse
+                                key={`halo-${pAngle}`}
+                                cx="0"
+                                cy="-11.4"
+                                rx="4.9"
+                                ry="8.4"
+                                fill={theme.pearlC}
+                                stroke="#FFFFFF"
+                                strokeWidth="1"
+                                transform={`rotate(${pAngle})`}
+                              />
+                            ))}
                             {[0, 72, 144, 216, 288].map((pAngle) => (
                               <ellipse
-                                key={pAngle}
+                                key={`o-${pAngle}`}
                                 cx="0"
-                                cy="-8"
-                                rx="4.8"
-                                ry="7.2"
+                                cy="-9.6"
+                                rx="6"
+                                ry="9"
                                 fill={theme.outerPetal}
                                 stroke="#FFFFFF"
-                                strokeWidth="1.1"
+                                strokeWidth="1.2"
                                 transform={`rotate(${pAngle})`}
                               />
                             ))}
                             {[36, 108, 180, 252, 324].map((pAngle) => (
                               <ellipse
-                                key={pAngle}
+                                key={`i-${pAngle}`}
                                 cx="0"
-                                cy="-5"
-                                rx="3"
-                                ry="4.6"
+                                cy="-6"
+                                rx="3.9"
+                                ry="5.8"
                                 fill={theme.innerPetal}
                                 stroke={theme.stamen}
-                                strokeWidth="0.7"
+                                strokeOpacity="0.85"
+                                strokeWidth="0.85"
                                 transform={`rotate(${pAngle})`}
                               />
                             ))}
-                            <circle cx="0" cy="0" r="4.5" fill={theme.stamen} stroke="#FFFFFF" strokeWidth="1.2" />
-                            <circle cx="0" cy="0" r="1.8" fill="#FEF9C3" />
+                            <circle cx="0" cy="0" r="5" fill={theme.stamen} stroke="#FFFFFF" strokeWidth="1.4" />
+                            <circle cx="0" cy="0" r="2.1" fill="#FEF9C3" />
                           </g>
+                          {/* Hoa sen hồng đài vàng & hoa sen xanh thanh khiết */}
+                          {idx % 2 === 0
+                            ? renderPinkLotus(blossomCenter.x, blossomCenter.y - 2, deg, 1.15)
+                            : renderBlueLotus(blossomCenter.x, blossomCenter.y - 2, deg, 1.2)}
+                          {idx % 2 === 0
+                            ? renderBlueLotus(innerBud.x, innerBud.y, deg, 0.92)
+                            : renderPinkLotus(innerBud.x, innerBud.y, deg, 0.85)}
                         </g>
                       );
                     })}
                     <circle
                       cx="300"
                       cy="300"
-                      r="253"
+                      r="254"
                       fill="none"
-                      stroke="#FDE047"
-                      strokeOpacity="0.9"
-                      strokeWidth="3"
+                      stroke="#F59E0B"
+                      strokeOpacity="0.7"
+                      strokeWidth="4"
+                    />
+                    <circle
+                      cx="300"
+                      cy="300"
+                      r="254"
+                      fill="none"
+                      stroke="#FEF08A"
+                      strokeOpacity="0.96"
+                      strokeWidth="2.2"
+                    />
+                    <circle
+                      cx="300"
+                      cy="300"
+                      r="248"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeOpacity="0.88"
+                      strokeWidth="1.4"
+                      strokeDasharray="6 4"
                     />
                   </g>
                 )}
@@ -718,33 +1026,55 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                   : 168;
                 const pos = polarToCartesian(300, 300, textRadius, midDeg);
                 const pegPos = polarToCartesian(300, 300, 256, startDeg);
-                const blossomPos = polarToCartesian(300, 300, 231, midDeg);
-                const innerBudPos = polarToCartesian(300, 300, 94, midDeg);
+                const blossomPos = polarToCartesian(300, 300, 229, midDeg);
+                const innerBudPos = polarToCartesian(300, 300, 95, midDeg);
                 const petalTheme = pickContrastingPetalTheme(slot.resolvedColor, index);
                 const blossomScale =
-                  count <= 6
-                    ? 1.15
+                  count <= 4
+                    ? 1.38
+                    : count <= 6
+                    ? 1.28
                     : count <= 10
-                    ? 0.98
+                    ? 1.12
                     : count <= 16
-                    ? 0.8
+                    ? 0.9
                     : count <= 24
-                    ? 0.62
-                    : 0.48;
+                    ? 0.68
+                    : 0.52;
+                const innerBudScale =
+                  count <= 6 ? 1.24 : count <= 10 ? 1.12 : count <= 16 ? 0.92 : 0.75;
                 const framePad = Math.min(2.6, delta * 0.08);
-                const halfSpread = Math.min(26, delta * 0.41);
-                const veinLeftStart = polarToCartesian(300, 300, 76, midDeg - halfSpread * 0.35);
-                const veinLeftCtrl = polarToCartesian(300, 300, 162, midDeg - halfSpread * 0.78);
+                const halfSpread = Math.min(28, delta * 0.42);
+                const veinLeftStart = polarToCartesian(300, 300, 76, midDeg - halfSpread * 0.36);
+                const veinLeftCtrl = polarToCartesian(300, 300, 162, midDeg - halfSpread * 0.82);
                 const veinLeftEnd = polarToCartesian(300, 300, 242, midDeg - halfSpread * 0.52);
-                const veinRightStart = polarToCartesian(300, 300, 76, midDeg + halfSpread * 0.35);
-                const veinRightCtrl = polarToCartesian(300, 300, 162, midDeg + halfSpread * 0.78);
+                const veinRightStart = polarToCartesian(300, 300, 76, midDeg + halfSpread * 0.36);
+                const veinRightCtrl = polarToCartesian(300, 300, 162, midDeg + halfSpread * 0.82);
                 const veinRightEnd = polarToCartesian(300, 300, 242, midDeg + halfSpread * 0.52);
-                const cornerLeftPos = polarToCartesian(300, 300, 235, midDeg - delta * 0.28);
-                const cornerRightPos = polarToCartesian(300, 300, 235, midDeg + delta * 0.28);
-                const midDotLeft = polarToCartesian(300, 300, 198, midDeg - delta * 0.25);
-                const midDotRight = polarToCartesian(300, 300, 198, midDeg + delta * 0.25);
-                const lowDotLeft = polarToCartesian(300, 300, 125, midDeg - delta * 0.22);
-                const lowDotRight = polarToCartesian(300, 300, 125, midDeg + delta * 0.22);
+                const veinMidLeftStart = polarToCartesian(300, 300, 88, midDeg - halfSpread * 0.16);
+                const veinMidLeftCtrl = polarToCartesian(300, 300, 162, midDeg - halfSpread * 0.42);
+                const veinMidLeftEnd = polarToCartesian(300, 300, 232, midDeg - halfSpread * 0.25);
+                const veinMidRightStart = polarToCartesian(300, 300, 88, midDeg + halfSpread * 0.16);
+                const veinMidRightCtrl = polarToCartesian(300, 300, 162, midDeg + halfSpread * 0.42);
+                const veinMidRightEnd = polarToCartesian(300, 300, 232, midDeg + halfSpread * 0.25);
+                const cornerLeftPos = polarToCartesian(300, 300, 234, midDeg - delta * 0.29);
+                const cornerRightPos = polarToCartesian(300, 300, 234, midDeg + delta * 0.29);
+                const midSideLeftPos = polarToCartesian(300, 300, 174, midDeg - delta * 0.28);
+                const midSideRightPos = polarToCartesian(300, 300, 174, midDeg + delta * 0.28);
+                const rimArchLeftPos = polarToCartesian(300, 300, 238, midDeg - delta * 0.16);
+                const rimArchRightPos = polarToCartesian(300, 300, 238, midDeg + delta * 0.16);
+                const sparkleLeftPos = polarToCartesian(300, 300, 206, midDeg - delta * 0.19);
+                const sparkleRightPos = polarToCartesian(300, 300, 206, midDeg + delta * 0.19);
+                const pearlRadii =
+                  count <= 18 ? [110, 136, 162, 188, 214] : count <= 28 ? [124, 168, 210] : [];
+                const pearlPalette = [
+                  petalTheme.pearlA,
+                  petalTheme.pearlB,
+                  petalTheme.outerPetal,
+                  petalTheme.pearlC,
+                  petalTheme.bud,
+                ];
+                const sidePearlAngleOffset = Math.max(1.8, delta * 0.34);
 
                 const displayLabel =
                   slot.label.length > 14 ? `${slot.label.slice(0, 12)}…` : slot.label;
@@ -757,21 +1087,56 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                       fill={slot.resolvedColor}
                       fillOpacity={isPopulated ? 1 : 0.85}
                       stroke="#FFFFFF"
-                      strokeWidth={count > 40 ? 1 : isPopulated ? 3 : 2.2}
+                      strokeWidth={count > 40 ? 1 : isPopulated ? 3.2 : 2.2}
                     />
 
                     {/* Full-cell auto-decorated vibrant flower petal artwork when a question is attached */}
                     {isPopulated && (
                       <g pointerEvents="none">
-                        {/* 1. Full-cell iridescent bloom sheen across 100% of the slice */}
+                        {/* 1. Full-cell iridescent multi-color shimmer across 100% of the slice */}
                         <path
                           d={describeSlicePath(300, 300, 260, startDeg, endDeg)}
                           fill="url(#fullPetalBloom)"
                         />
 
-                        {/* 2. Full-length dual-layered colorful petal silhouettes */}
+                        {/* 2. Full-length multi-layered colorful flower petal silhouettes + side wing petals */}
                         {delta <= 140 ? (
                           <>
+                            {/* Flanking vibrant left & right side-wing petals */}
+                            {count <= 28 && (
+                              <>
+                                <path
+                                  d={describePetalVeilPath(
+                                    300,
+                                    300,
+                                    82,
+                                    246,
+                                    midDeg - delta * 0.24,
+                                    Math.min(14, delta * 0.19)
+                                  )}
+                                  fill={petalTheme.pearlA}
+                                  fillOpacity="0.46"
+                                  stroke="#FFFFFF"
+                                  strokeOpacity="0.72"
+                                  strokeWidth="1"
+                                />
+                                <path
+                                  d={describePetalVeilPath(
+                                    300,
+                                    300,
+                                    82,
+                                    246,
+                                    midDeg + delta * 0.24,
+                                    Math.min(14, delta * 0.19)
+                                  )}
+                                  fill={petalTheme.pearlC}
+                                  fillOpacity="0.46"
+                                  stroke="#FFFFFF"
+                                  strokeOpacity="0.72"
+                                  strokeWidth="1"
+                                />
+                              </>
+                            )}
                             <path
                               d={describePetalVeilPath(
                                 300,
@@ -779,200 +1144,402 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                                 69,
                                 253,
                                 midDeg,
-                                Math.min(29, delta * 0.44)
+                                Math.min(31, delta * 0.45)
                               )}
                               fill={petalTheme.veilTint}
-                              fillOpacity="0.26"
+                              fillOpacity="0.42"
+                              stroke={petalTheme.innerPetal}
+                              strokeOpacity="0.65"
+                              strokeWidth="1.15"
                             />
                             <path
                               d={describePetalVeilPath(
                                 300,
                                 300,
-                                84,
-                                242,
+                                82,
+                                244,
                                 midDeg,
-                                Math.min(20, delta * 0.3)
+                                Math.min(22, delta * 0.32)
                               )}
                               fill={petalTheme.outerPetal}
-                              fillOpacity="0.16"
+                              fillOpacity="0.34"
+                              stroke="#FEF08A"
+                              strokeOpacity="0.55"
+                              strokeWidth="0.9"
                             />
                           </>
                         ) : (
                           <>
                             <path
-                              d={describePetalVeilPath(300, 300, 72, 250, midDeg - delta * 0.22, 24)}
-                              fill={petalTheme.veilTint}
-                              fillOpacity="0.22"
+                              d={describePetalVeilPath(300, 300, 72, 250, midDeg - delta * 0.22, 26)}
+                              fill={petalTheme.pearlA}
+                              fillOpacity="0.42"
+                              stroke="#FFFFFF"
+                              strokeOpacity="0.7"
+                              strokeWidth="1"
                             />
                             <path
-                              d={describePetalVeilPath(300, 300, 72, 250, midDeg + delta * 0.22, 24)}
+                              d={describePetalVeilPath(300, 300, 72, 250, midDeg + delta * 0.22, 26)}
+                              fill={petalTheme.pearlC}
+                              fillOpacity="0.42"
+                              stroke="#FFFFFF"
+                              strokeOpacity="0.7"
+                              strokeWidth="1"
+                            />
+                            <path
+                              d={describePetalVeilPath(300, 300, 74, 248, midDeg, 24)}
                               fill={petalTheme.veilTint}
-                              fillOpacity="0.22"
+                              fillOpacity="0.4"
                             />
                           </>
                         )}
 
-                        {/* 3. Full 4-sided golden & pearl floral border tracing the entire cell */}
+                        {/* 2b. Scalloped rainbow petal arch along outer rim behind crown blossom */}
+                        {count <= 22 && (
+                          <g>
+                            <ellipse
+                              cx={rimArchLeftPos.x}
+                              cy={rimArchLeftPos.y}
+                              rx={count <= 10 ? 11.5 : 8}
+                              ry={count <= 10 ? 15 : 10.5}
+                              fill={petalTheme.pearlB}
+                              fillOpacity="0.88"
+                              stroke="#FFFFFF"
+                              strokeWidth="1.2"
+                              transform={`rotate(${midDeg - 26} ${rimArchLeftPos.x.toFixed(1)} ${rimArchLeftPos.y.toFixed(1)})`}
+                            />
+                            <ellipse
+                              cx={rimArchRightPos.x}
+                              cy={rimArchRightPos.y}
+                              rx={count <= 10 ? 11.5 : 8}
+                              ry={count <= 10 ? 15 : 10.5}
+                              fill={petalTheme.pearlC}
+                              fillOpacity="0.88"
+                              stroke="#FFFFFF"
+                              strokeWidth="1.2"
+                              transform={`rotate(${midDeg + 26} ${rimArchRightPos.x.toFixed(1)} ${rimArchRightPos.y.toFixed(1)})`}
+                            />
+                          </g>
+                        )}
+
+                        {/* 3. Double golden 4-sided frame + crisp white dashed inner border */}
                         {count <= 36 && (
                           <>
                             <path
                               d={describeFramedPetalPath(
                                 300,
                                 300,
-                                75,
-                                253,
+                                74,
+                                254,
                                 startDeg,
                                 endDeg,
                                 framePad
                               )}
                               fill="none"
-                              stroke="#FDE047"
-                              strokeOpacity="0.9"
-                              strokeWidth={count > 24 ? 1.5 : 2.3}
+                              stroke="#F59E0B"
+                              strokeOpacity="0.72"
+                              strokeWidth={count > 24 ? 2.5 : 4.2}
                               strokeLinejoin="round"
                             />
-                            {count <= 18 && (
+                            <path
+                              d={describeFramedPetalPath(
+                                300,
+                                300,
+                                74,
+                                254,
+                                startDeg,
+                                endDeg,
+                                framePad
+                              )}
+                              fill="none"
+                              stroke="#FEF08A"
+                              strokeOpacity="0.98"
+                              strokeWidth={count > 24 ? 1.4 : 2.3}
+                              strokeLinejoin="round"
+                            />
+                            {count <= 22 && (
                               <path
                                 d={describeFramedPetalPath(
                                   300,
                                   300,
-                                  80,
+                                  79,
                                   248,
                                   startDeg,
                                   endDeg,
-                                  framePad * 1.9
+                                  framePad * 2.1
                                 )}
                                 fill="none"
-                                stroke={petalTheme.innerPetal}
-                                strokeOpacity="0.72"
-                                strokeWidth="1.2"
-                                strokeDasharray="5 4"
+                                stroke="#FFFFFF"
+                                strokeOpacity="0.92"
+                                strokeWidth="1.5"
+                                strokeDasharray="6 4"
                                 strokeLinejoin="round"
                               />
                             )}
                           </>
                         )}
 
-                        {/* 4. Full-length luminous golden-white botanical veins spanning from hub to rim */}
+                        {/* 4. Glowing luminous botanical petal veins spanning from hub to rim */}
                         {count <= 28 && (
-                          <path
-                            d={`M ${veinLeftStart.x.toFixed(1)} ${veinLeftStart.y.toFixed(1)} Q ${veinLeftCtrl.x.toFixed(1)} ${veinLeftCtrl.y.toFixed(1)} ${veinLeftEnd.x.toFixed(1)} ${veinLeftEnd.y.toFixed(1)} M ${veinRightStart.x.toFixed(1)} ${veinRightStart.y.toFixed(1)} Q ${veinRightCtrl.x.toFixed(1)} ${veinRightCtrl.y.toFixed(1)} ${veinRightEnd.x.toFixed(1)} ${veinRightEnd.y.toFixed(1)}`}
-                            fill="none"
-                            stroke="#FEF9C3"
-                            strokeOpacity="0.58"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                          />
-                        )}
-
-                        {/* 5. Inner colorful 5-petal lotus bud + twin leaves near hub */}
-                        {count <= 20 && (
-                          <g
-                            transform={`translate(${innerBudPos.x.toFixed(2)}, ${innerBudPos.y.toFixed(2)}) rotate(${midDeg}) scale(${count <= 10 ? 1 : 0.76})`}
-                          >
+                          <>
+                            <path
+                              d={`M ${veinLeftStart.x.toFixed(1)} ${veinLeftStart.y.toFixed(1)} Q ${veinLeftCtrl.x.toFixed(1)} ${veinLeftCtrl.y.toFixed(1)} ${veinLeftEnd.x.toFixed(1)} ${veinLeftEnd.y.toFixed(1)} M ${veinRightStart.x.toFixed(1)} ${veinRightStart.y.toFixed(1)} Q ${veinRightCtrl.x.toFixed(1)} ${veinRightCtrl.y.toFixed(1)} ${veinRightEnd.x.toFixed(1)} ${veinRightEnd.y.toFixed(1)}`}
+                              fill="none"
+                              stroke="#FEF08A"
+                              strokeOpacity="0.85"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                            />
                             {count <= 14 && (
-                              <>
-                                <path d="M -3 2 C -10 -1, -11 4, -5 6 Z" fill="#4ADE80" stroke="#FFFFFF" strokeWidth="0.7" />
-                                <path d="M 3 2 C 10 -1, 11 4, 5 6 Z" fill="#4ADE80" stroke="#FFFFFF" strokeWidth="0.7" />
-                              </>
-                            )}
-                            {[0, 72, 144, 216, 288].map((a) => (
-                              <ellipse
-                                key={a}
-                                cx="0"
-                                cy="-4.6"
-                                rx="2.9"
-                                ry="4.4"
-                                fill={petalTheme.bud}
+                              <path
+                                d={`M ${veinMidLeftStart.x.toFixed(1)} ${veinMidLeftStart.y.toFixed(1)} Q ${veinMidLeftCtrl.x.toFixed(1)} ${veinMidLeftCtrl.y.toFixed(1)} ${veinMidLeftEnd.x.toFixed(1)} ${veinMidLeftEnd.y.toFixed(1)} M ${veinMidRightStart.x.toFixed(1)} ${veinMidRightStart.y.toFixed(1)} Q ${veinMidRightCtrl.x.toFixed(1)} ${veinMidRightCtrl.y.toFixed(1)} ${veinMidRightEnd.x.toFixed(1)} ${veinMidRightEnd.y.toFixed(1)}`}
+                                fill="none"
                                 stroke="#FFFFFF"
-                                strokeWidth="0.85"
-                                transform={`rotate(${a})`}
+                                strokeOpacity="0.68"
+                                strokeWidth="1.45"
+                                strokeLinecap="round"
                               />
-                            ))}
-                            <circle cx="0" cy="0" r="2.6" fill="#FFFFFF" />
-                            <circle cx="0" cy="0" r="1.4" fill={petalTheme.stamen} />
-                          </g>
+                            )}
+                          </>
                         )}
 
-                        {/* 6. Jewel-toned multicolored pollen pearls along the cell margins */}
-                        {count <= 16 && (
-                          <g>
-                            <circle
-                              cx={lowDotLeft.x}
-                              cy={lowDotLeft.y}
-                              r="2.7"
-                              fill={petalTheme.pearlA}
-                              stroke="#FFFFFF"
-                              strokeWidth="0.8"
-                            />
-                            <circle
-                              cx={lowDotRight.x}
-                              cy={lowDotRight.y}
-                              r="2.7"
-                              fill={petalTheme.pearlA}
-                              stroke="#FFFFFF"
-                              strokeWidth="0.8"
-                            />
-                            <circle
-                              cx={midDotLeft.x}
-                              cy={midDotLeft.y}
-                              r="3.2"
-                              fill={petalTheme.pearlB}
-                              stroke="#FFFFFF"
-                              strokeWidth="0.9"
-                            />
-                            <circle
-                              cx={midDotRight.x}
-                              cy={midDotRight.y}
-                              r="3.2"
-                              fill={petalTheme.pearlB}
-                              stroke="#FFFFFF"
-                              strokeWidth="0.9"
-                            />
-                            {/* Corner mini-blossom buds */}
-                            <g transform={`translate(${cornerLeftPos.x.toFixed(1)}, ${cornerLeftPos.y.toFixed(1)})`}>
-                              <circle cx="0" cy="0" r="4.6" fill={petalTheme.bud} stroke="#FFFFFF" strokeWidth="1" />
-                              <circle cx="0" cy="0" r="1.9" fill="#FFFFFF" />
-                            </g>
-                            <g transform={`translate(${cornerRightPos.x.toFixed(1)}, ${cornerRightPos.y.toFixed(1)})`}>
-                              <circle cx="0" cy="0" r="4.6" fill={petalTheme.bud} stroke="#FFFFFF" strokeWidth="1" />
-                              <circle cx="0" cy="0" r="1.9" fill="#FFFFFF" />
-                            </g>
-                          </g>
-                        )}
-
-                        {/* 7. Double-tiered vibrant 10-petal crown blossom & emerald leaves at outer edge */}
-                        {count <= 32 ? (
+                        {/* 5. Inner vibrant 10-petal 2-tier bud + twin emerald leaves near center hub */}
+                        {count <= 24 && (
                           <g
-                            transform={`translate(${blossomPos.x.toFixed(2)}, ${blossomPos.y.toFixed(2)}) rotate(${midDeg}) scale(${blossomScale})`}
+                            transform={`translate(${innerBudPos.x.toFixed(2)}, ${innerBudPos.y.toFixed(2)}) rotate(${midDeg}) scale(${innerBudScale})`}
                           >
                             {count <= 18 && (
                               <>
                                 <path
-                                  d="M -7 3 C -17 -3, -20 5, -11 9 Z"
+                                  d="M -3 3 C -14 -3, -16 5, -6 8 Z"
                                   fill="#22C55E"
                                   stroke="#FFFFFF"
-                                  strokeWidth="1"
+                                  strokeWidth="0.95"
                                 />
                                 <path
-                                  d="M 7 3 C 17 -3, 20 5, 11 9 Z"
+                                  d="M 3 3 C 14 -3, 16 5, 6 8 Z"
                                   fill="#4ADE80"
                                   stroke="#FFFFFF"
-                                  strokeWidth="1"
+                                  strokeWidth="0.95"
                                 />
                               </>
                             )}
+                            {count <= 16 &&
+                              [36, 108, 180, 252, 324].map((a) => (
+                                <ellipse
+                                  key={`ih-${a}`}
+                                  cx="0"
+                                  cy="-7.5"
+                                  rx="3.4"
+                                  ry="5.5"
+                                  fill={petalTheme.pearlA}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="0.9"
+                                  transform={`rotate(${a})`}
+                                />
+                              ))}
+                            {[0, 72, 144, 216, 288].map((a) => (
+                              <ellipse
+                                key={a}
+                                cx="0"
+                                cy="-5.8"
+                                rx="3.8"
+                                ry="5.6"
+                                fill={petalTheme.bud}
+                                stroke="#FFFFFF"
+                                strokeWidth="1"
+                                transform={`rotate(${a})`}
+                              />
+                            ))}
+                            <circle cx="0" cy="0" r="3.2" fill="#FFFFFF" />
+                            <circle cx="0" cy="0" r="1.9" fill={petalTheme.stamen} />
+                          </g>
+                        )}
+
+                        {/* 6. String of 5 multicolored jewel pearls along both side borders */}
+                        {pearlRadii.length > 0 && (
+                          <g>
+                            {pearlRadii.map((pRadius, pIdx) => {
+                              const pLeft = polarToCartesian(
+                                300,
+                                300,
+                                pRadius,
+                                midDeg - sidePearlAngleOffset
+                              );
+                              const pRight = polarToCartesian(
+                                300,
+                                300,
+                                pRadius,
+                                midDeg + sidePearlAngleOffset
+                              );
+                              const pearlColorLeft = pearlPalette[pIdx % pearlPalette.length];
+                              const pearlColorRight = pearlPalette[(pIdx + 2) % pearlPalette.length];
+                              const pr = count <= 10 ? 3.8 : 3.0;
+                              return (
+                                <g key={`pearl-${pRadius}`}>
+                                  <circle
+                                    cx={pLeft.x}
+                                    cy={pLeft.y}
+                                    r={pr}
+                                    fill={pearlColorLeft}
+                                    stroke="#FFFFFF"
+                                    strokeWidth="1.05"
+                                  />
+                                  <circle
+                                    cx={pRight.x}
+                                    cy={pRight.y}
+                                    r={pr}
+                                    fill={pearlColorRight}
+                                    stroke="#FFFFFF"
+                                    strokeWidth="1.05"
+                                  />
+                                </g>
+                              );
+                            })}
+                          </g>
+                        )}
+
+                        {/* 7. 5-petal corner blossoms, flanking mid-side flowers & iridescent 4-point star sparkles */}
+                        {count <= 18 && (
+                          <g>
+                            {[sparkleLeftPos, sparkleRightPos].map((sp, spIdx) => (
+                              <path
+                                key={`sp-${spIdx}`}
+                                d={`M ${sp.x.toFixed(1)} ${(sp.y - 5.8).toFixed(1)} L ${(sp.x + 1.6).toFixed(1)} ${(sp.y - 1.6).toFixed(1)} L ${(sp.x + 5.8).toFixed(1)} ${sp.y.toFixed(1)} L ${(sp.x + 1.6).toFixed(1)} ${(sp.y + 1.6).toFixed(1)} L ${sp.x.toFixed(1)} ${(sp.y + 5.8).toFixed(1)} L ${(sp.x - 1.6).toFixed(1)} ${(sp.y + 1.6).toFixed(1)} L ${(sp.x - 5.8).toFixed(1)} ${sp.y.toFixed(1)} L ${(sp.x - 1.6).toFixed(1)} ${(sp.y - 1.6).toFixed(1)} Z`}
+                                fill="#FEF9C3"
+                                stroke="#FDE047"
+                                strokeWidth="0.6"
+                                fillOpacity="0.96"
+                              />
+                            ))}
+
+                            {/* Flanking colorful mid-side 5-petal blossoms inside the cell */}
+                            {count <= 14 && (
+                              <>
+                                {[
+                                  { pos: midSideLeftPos, color: petalTheme.pearlC, rot: -22 },
+                                  { pos: midSideRightPos, color: petalTheme.pearlB, rot: 22 },
+                                ].map((ms, msIdx) => (
+                                  <g
+                                    key={`ms-${msIdx}`}
+                                    transform={`translate(${ms.pos.x.toFixed(1)}, ${ms.pos.y.toFixed(1)}) rotate(${midDeg + ms.rot}) scale(${count <= 8 ? 1.05 : 0.82})`}
+                                  >
+                                    {[0, 72, 144, 216, 288].map((pa) => (
+                                      <ellipse
+                                        key={pa}
+                                        cx="0"
+                                        cy="-4.2"
+                                        rx="2.8"
+                                        ry="4.2"
+                                        fill={ms.color}
+                                        stroke="#FFFFFF"
+                                        strokeWidth="0.85"
+                                        transform={`rotate(${pa})`}
+                                      />
+                                    ))}
+                                    <circle cx="0" cy="0" r="2.2" fill="#FEF08A" stroke="#FFFFFF" strokeWidth="0.7" />
+                                  </g>
+                                ))}
+                              </>
+                            )}
+
+                            {count <= 12 ? (
+                              <>
+                                {[
+                                  { pos: cornerLeftPos, color: petalTheme.pearlA, rot: -18 },
+                                  { pos: cornerRightPos, color: petalTheme.bud, rot: 18 },
+                                ].map((cb, cbIdx) => (
+                                  <g
+                                    key={`cb-${cbIdx}`}
+                                    transform={`translate(${cb.pos.x.toFixed(1)}, ${cb.pos.y.toFixed(1)}) rotate(${midDeg + cb.rot})`}
+                                  >
+                                    {[0, 72, 144, 216, 288].map((pa) => (
+                                      <ellipse
+                                        key={pa}
+                                        cx="0"
+                                        cy="-4.5"
+                                        rx="3"
+                                        ry="4.5"
+                                        fill={cb.color}
+                                        stroke="#FFFFFF"
+                                        strokeWidth="0.9"
+                                        transform={`rotate(${pa})`}
+                                      />
+                                    ))}
+                                    <circle cx="0" cy="0" r="2.5" fill="#FEF08A" stroke="#FFFFFF" strokeWidth="0.75" />
+                                  </g>
+                                ))}
+                              </>
+                            ) : (
+                              <>
+                                <circle
+                                  cx={cornerLeftPos.x}
+                                  cy={cornerLeftPos.y}
+                                  r="4.6"
+                                  fill={petalTheme.pearlA}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="1.1"
+                                />
+                                <circle
+                                  cx={cornerRightPos.x}
+                                  cy={cornerRightPos.y}
+                                  r="4.6"
+                                  fill={petalTheme.bud}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="1.1"
+                                />
+                              </>
+                            )}
+                          </g>
+                        )}
+
+                        {/* 8. Large vibrant multi-tier 15-petal colorful crown blossom & emerald leaves at outer edge */}
+                        {count <= 32 ? (
+                          <g
+                            transform={`translate(${blossomPos.x.toFixed(2)}, ${blossomPos.y.toFixed(2)}) rotate(${midDeg}) scale(${blossomScale})`}
+                          >
+                            {count <= 20 && (
+                              <>
+                                <path
+                                  d="M -7 3 C -20 -4, -23 6, -12 10 Z"
+                                  fill="#16A34A"
+                                  stroke="#FFFFFF"
+                                  strokeWidth="1.15"
+                                />
+                                <path
+                                  d="M 7 3 C 20 -4, 23 6, 12 10 Z"
+                                  fill="#4ADE80"
+                                  stroke="#FFFFFF"
+                                  strokeWidth="1.15"
+                                />
+                              </>
+                            )}
+                            {/* Colorful radiating halo 5 petals behind outer ring */}
+                            {count <= 22 &&
+                              [36, 108, 180, 252, 324].map((pAngle) => (
+                                <ellipse
+                                  key={`halo-${pAngle}`}
+                                  cx="0"
+                                  cy="-11.6"
+                                  rx="4.8"
+                                  ry="8.4"
+                                  fill={petalTheme.pearlA}
+                                  stroke="#FFFFFF"
+                                  strokeWidth="1"
+                                  transform={`rotate(${pAngle})`}
+                                />
+                              ))}
                             {/* Outer vivid 5 petals */}
                             {[0, 72, 144, 216, 288].map((pAngle) => (
                               <ellipse
                                 key={`outer-${pAngle}`}
                                 cx="0"
-                                cy="-7.6"
-                                rx="4.7"
-                                ry="7.1"
+                                cy="-9.8"
+                                rx="6.2"
+                                ry="9.2"
                                 fill={petalTheme.outerPetal}
                                 stroke="#FFFFFF"
-                                strokeWidth="1.05"
+                                strokeWidth="1.25"
                                 transform={`rotate(${pAngle})`}
                               />
                             ))}
@@ -981,37 +1548,85 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                               <ellipse
                                 key={`inner-${pAngle}`}
                                 cx="0"
-                                cy="-4.6"
-                                rx="2.9"
-                                ry="4.4"
+                                cy="-6.1"
+                                rx="3.9"
+                                ry="5.9"
                                 fill={petalTheme.innerPetal}
                                 stroke={petalTheme.stamen}
-                                strokeOpacity="0.7"
-                                strokeWidth="0.65"
+                                strokeOpacity="0.85"
+                                strokeWidth="0.85"
                                 transform={`rotate(${pAngle})`}
                               />
                             ))}
                             <circle
                               cx="0"
                               cy="0"
-                              r="4.3"
+                              r="5.2"
                               fill={petalTheme.stamen}
                               stroke="#FFFFFF"
-                              strokeWidth="1.3"
+                              strokeWidth="1.45"
                             />
-                            <circle cx="0" cy="0" r="1.7" fill="#FEF9C3" />
+                            <circle cx="0" cy="0" r="2.2" fill="#FEF9C3" />
                           </g>
                         ) : (
                           <circle
                             cx={blossomPos.x}
                             cy={blossomPos.y}
-                            r="3.8"
+                            r="4.3"
                             fill={petalTheme.outerPetal}
                             stroke="#FFFFFF"
-                            strokeWidth="1"
+                            strokeWidth="1.1"
                           />
                         )}
+
+                        {/* 9. Hoa sen hồng đài vàng & hoa sen xanh thanh khiết trang trí trên ô câu hỏi */}
+                        {count <= 26 && (
+                          <g>
+                            {index % 2 === 0
+                              ? renderPinkLotus(
+                                  blossomPos.x,
+                                  blossomPos.y,
+                                  midDeg,
+                                  blossomScale * 0.92
+                                )
+                              : renderBlueLotus(
+                                  blossomPos.x,
+                                  blossomPos.y,
+                                  midDeg,
+                                  blossomScale * 0.96
+                                )}
+                            {count <= 18 &&
+                              (index % 2 === 0
+                                ? renderBlueLotus(
+                                    innerBudPos.x,
+                                    innerBudPos.y,
+                                    midDeg,
+                                    innerBudScale * 0.72
+                                  )
+                                : renderPinkLotus(
+                                    innerBudPos.x,
+                                    innerBudPos.y,
+                                    midDeg,
+                                    innerBudScale * 0.68
+                                  ))}
+                          </g>
+                        )}
                       </g>
+                    )}
+
+                    {/* Soft gentle backdrop medallion behind populated label so numbers stay razor-sharp */}
+                    {isPopulated && count <= 28 && (
+                      <circle
+                        cx={pos.x}
+                        cy={pos.y}
+                        r={Math.max(12, fontSize * 0.8)}
+                        fill={slot.resolvedColor}
+                        fillOpacity="0.82"
+                        stroke="#FEF08A"
+                        strokeOpacity="0.58"
+                        strokeWidth="1.3"
+                        pointerEvents="none"
+                      />
                     )}
 
                     {useRadialText ? (
@@ -1020,7 +1635,7 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                         y={pos.y}
                         fill={slot.textColor}
                         stroke={isPopulated ? slot.resolvedColor : 'none'}
-                        strokeWidth={isPopulated ? 4 : 0}
+                        strokeWidth={isPopulated ? 4.5 : 0}
                         paintOrder="stroke"
                         fontSize={fontSize}
                         fontWeight="700"
@@ -1037,7 +1652,7 @@ export const WheelCanvas: React.FC<WheelCanvasProps> = ({
                         y={pos.y}
                         fill={slot.textColor}
                         stroke={isPopulated ? slot.resolvedColor : 'none'}
-                        strokeWidth={isPopulated ? 4.5 : 0}
+                        strokeWidth={isPopulated ? 5 : 0}
                         paintOrder="stroke"
                         fontSize={fontSize}
                         fontWeight="800"

@@ -1,3 +1,5 @@
+import type { QuestionItem } from '../types/wheel';
+
 /**
  * Generates a cryptographically uniform random float in [0, 1).
  */
@@ -117,23 +119,33 @@ export function hasMeaningfulQuestionContent(html?: string): boolean {
   return stripHtmlToText(html).length > 0;
 }
 
+export function isQuestionPopulated(q?: QuestionItem | null): boolean {
+  if (!q) return false;
+  if (hasMeaningfulQuestionContent(q.contentHtml)) return true;
+  if (q.image || q.audio || q.video) return true;
+  if (q.questionType === 'multiple_choice' && q.options?.some((o) => o.text.trim().length > 0)) {
+    return true;
+  }
+  if (q.questionType === 'ordering' && q.orderingItems?.some((item) => item.text.trim().length > 0)) {
+    return true;
+  }
+  return false;
+}
+
 export function getPopulatedSlotIds(
   slots: { id: string }[],
-  questions: Record<
-    string,
-    { contentHtml?: string; image?: unknown; audio?: unknown; video?: unknown } | undefined
-  >
+  questions: Record<string, QuestionItem | undefined>
 ): string[] {
-  return slots
-    .filter((s) => {
-      const q = questions[s.id];
-      if (!q) return false;
-      return (
-        hasMeaningfulQuestionContent(q.contentHtml) ||
-        Boolean(q.image || q.audio || q.video)
-      );
-    })
-    .map((s) => s.id);
+  return slots.filter((s) => isQuestionPopulated(questions[s.id])).map((s) => s.id);
+}
+
+export function normalizeAnswerCompare(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/[.。,，!！?？;；:]+$/g, '')
+    .trim();
 }
 
 export function extractYouTubeEmbedUrl(url: string): string | null {
@@ -189,4 +201,53 @@ export function prepareTextForSpeech(html: string): string {
     .replace(/\s+/g, ' ')
     .trim();
   return text;
+}
+
+export function buildQuestionSpeechText(slotLabel: string, q: QuestionItem): string {
+  const main = prepareTextForSpeech(q.contentHtml);
+  const qType = q.questionType || 'open';
+
+  if (qType === 'multiple_choice') {
+    const filledOpts = (q.options || []).filter((o) => o.text.trim().length > 0);
+    const optsText = filledOpts.map((o) => `Đáp án ${o.label}: ${o.text.trim()}`).join('. ');
+    return `Câu hỏi trắc nghiệm số ${slotLabel}. ${main}${optsText ? `. Các lựa chọn gồm: ${optsText}` : ''}`;
+  }
+  if (qType === 'true_false') {
+    return `Câu hỏi Đúng hay Sai số ${slotLabel}. ${main}`;
+  }
+  if (qType === 'fill_blank') {
+    return `Câu hỏi điền vào chỗ trống số ${slotLabel}. ${main}`;
+  }
+  if (qType === 'ordering') {
+    return `Câu hỏi sắp xếp thứ tự số ${slotLabel}. ${main}`;
+  }
+  if (qType === 'challenge') {
+    return `Thử thách ô số ${slotLabel}. ${main}`;
+  }
+  return `Câu hỏi số ${slotLabel}. ${main}`;
+}
+
+export function buildAnswerSpeechText(q: QuestionItem): string {
+  const qType = q.questionType || 'open';
+  if (qType === 'multiple_choice' && q.correctOptionId) {
+    const opt = q.options?.find((o) => o.id === q.correctOptionId);
+    if (opt) {
+      return `${opt.label}: ${opt.text}`.trim();
+    }
+  }
+  if (qType === 'true_false' && typeof q.trueFalseAnswer === 'boolean') {
+    const extra = prepareTextForSpeech(q.answerHtml || '');
+    const tf = q.trueFalseAnswer ? 'Đúng' : 'Sai';
+    return extra ? `${tf}. ${extra}` : tf;
+  }
+  if (qType === 'ordering' && q.orderingItems && q.orderingItems.length > 0) {
+    const valid = q.orderingItems.filter((i) => i.text.trim().length > 0);
+    if (valid.length > 0) {
+      return valid.map((item, idx) => `Bước ${idx + 1}: ${item.text.trim()}`).join('. ');
+    }
+  }
+  if (qType === 'fill_blank' && q.acceptedAnswers && q.acceptedAnswers.length > 0 && !hasMeaningfulQuestionContent(q.answerHtml)) {
+    return q.acceptedAnswers[0];
+  }
+  return prepareTextForSpeech(q.answerHtml || '');
 }

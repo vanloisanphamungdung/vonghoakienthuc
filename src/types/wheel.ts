@@ -4,7 +4,12 @@ export type GameMode = 'individual' | 'class' | 'teams' | 'quick_quiz';
 
 export type SpinSoundStyle = 'classic_tick' | 'woodblock' | 'chime';
 export type StopSoundStyle = 'fanfare' | 'bell' | 'applause_synth';
-export type BgmStyle = 'gentle_focus' | 'playful_marimba';
+export type BgmStyle =
+  | 'game_show_upbeat'
+  | 'carnival_festival'
+  | 'arcade_energy'
+  | 'playful_marimba'
+  | 'gentle_focus';
 export type SpinSpeed = 'slow' | 'normal' | 'fast';
 export type CelebrationEffect = 'confetti' | 'fireworks' | 'stars' | 'none';
 export type StageBackgroundId =
@@ -13,6 +18,25 @@ export type StageBackgroundId =
   | 'warm_paper'
   | 'classroom_chalk'
   | 'deep_night';
+
+export type QuestionType =
+  | 'open'
+  | 'multiple_choice'
+  | 'true_false'
+  | 'fill_blank'
+  | 'ordering'
+  | 'challenge';
+
+export interface QuestionChoiceOption {
+  id: string;
+  label: string; // A, B, C, D...
+  text: string;
+}
+
+export interface OrderingItem {
+  id: string;
+  text: string;
+}
 
 export interface WheelSlot {
   id: string;
@@ -31,9 +55,16 @@ export interface QuestionItem {
   id: string;
   slotId: string;
   slotLabel: string;
+  questionType?: QuestionType;
   contentHtml: string;
   answerHtml?: string;
   explanationHtml?: string;
+  options?: QuestionChoiceOption[];
+  correctOptionId?: string;
+  trueFalseAnswer?: boolean;
+  acceptedAnswers?: string[];
+  orderingItems?: OrderingItem[];
+  challengeTimeSec?: number;
   image?: MediaAttachment | null;
   audio?: MediaAttachment | null;
   video?: MediaAttachment | null;
@@ -58,6 +89,7 @@ export interface WheelSettings {
   stopSoundStyle: StopSoundStyle;
   bgmEnabled: boolean;
   bgmStyle: BgmStyle;
+  bgmVolume?: number;
   spinDurationSec: number;
   spinSpeed: SpinSpeed;
   celebrationEffect: CelebrationEffect;
@@ -291,6 +323,74 @@ export const GAME_MODE_LABELS: Record<GameMode, { label: string; description: st
   },
 };
 
+export const QUESTION_TYPE_META: Record<
+  QuestionType,
+  { label: string; shortLabel: string; description: string }
+> = {
+  open: {
+    label: 'Tự luận / Hỏi đáp',
+    shortLabel: 'Tự luận',
+    description: 'Học sinh trả lời trực tiếp bằng lời hoặc ghi bảng, giáo viên mở đáp án đối chiếu.',
+  },
+  multiple_choice: {
+    label: 'Trắc nghiệm (A, B, C, D)',
+    shortLabel: 'Trắc nghiệm',
+    description: 'Các đáp án hiển thị thành thẻ tương tác để chọn và chấm điểm tự động ngay lập tức.',
+  },
+  true_false: {
+    label: 'Đúng / Sai',
+    shortLabel: 'Đúng / Sai',
+    description: 'Nhận định nhanh Đúng hoặc Sai với nút chọn trực quan trên màn hình trình chiếu.',
+  },
+  fill_blank: {
+    label: 'Điền vào chỗ trống',
+    shortLabel: 'Điền khuyết',
+    description: 'Nhập từ khóa hoặc con số còn thiếu để hệ thống tự kiểm tra đáp án chính xác.',
+  },
+  ordering: {
+    label: 'Sắp xếp thứ tự',
+    shortLabel: 'Sắp xếp',
+    description: 'Các bước hoặc dữ kiện được xáo trộn ngẫu nhiên để học sinh sắp xếp lại đúng trình tự.',
+  },
+  challenge: {
+    label: 'Thử thách / Nhiệm vụ',
+    shortLabel: 'Thử thách',
+    description: 'Hoạt động vận động, đố vui nhanh hoặc thử thách nhóm kèm đồng hồ đếm ngược.',
+  },
+};
+
+export const BGM_STYLE_OPTIONS: {
+  id: BgmStyle;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: 'game_show_upbeat',
+    label: 'Gameshow Sôi động',
+    description: 'Nhịp trống rộn ràng, bass nảy và giai điệu marimba bùng nổ không khí lớp học',
+  },
+  {
+    id: 'carnival_festival',
+    label: 'Lễ hội Vui nhộn',
+    description: 'Tiết tấu lễ hội tươi vui, kèn vui nhộn kích thích hào hứng thi đua',
+  },
+  {
+    id: 'arcade_energy',
+    label: 'Nhịp điệu Chinh phục',
+    description: 'Hòa âm điện tử giàu năng lượng cho vòng tăng tốc và thử thách đồng đội',
+  },
+  {
+    id: 'playful_marimba',
+    label: 'Marimba Vui tươi',
+    description: 'Âm sắc gõ gỗ kết hợp bass nhẹ nhàng, gần gũi cho Tiểu học & Mầm non',
+  },
+  {
+    id: 'gentle_focus',
+    label: 'Giai điệu Tập trung',
+    description: 'Hòa âm êm dịu giúp học sinh suy nghĩ bình tĩnh khi đọc câu hỏi khó',
+  },
+];
+
 export function createId(prefix = 'id'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}_${crypto.randomUUID()}`;
@@ -306,8 +406,9 @@ export function createDefaultSettings(): WheelSettings {
     spinSoundStyle: 'classic_tick',
     stopSoundEnabled: true,
     stopSoundStyle: 'fanfare',
-    bgmEnabled: false,
-    bgmStyle: 'gentle_focus',
+    bgmEnabled: true,
+    bgmStyle: 'game_show_upbeat',
+    bgmVolume: 0.7,
     spinDurationSec: 5,
     spinSpeed: 'normal',
     celebrationEffect: 'confetti',

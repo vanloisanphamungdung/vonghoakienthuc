@@ -61,13 +61,39 @@ function normalizeWheel(raw: unknown): WheelProject | null {
       if (val && typeof val === 'object') {
         const q = val as Record<string, unknown>;
         const slotId = typeof q.slotId === 'string' && q.slotId ? q.slotId : key;
+        const validTypes = new Set([
+          'open',
+          'multiple_choice',
+          'true_false',
+          'fill_blank',
+          'ordering',
+          'challenge',
+        ]);
+        const qType =
+          typeof q.questionType === 'string' && validTypes.has(q.questionType)
+            ? (q.questionType as WheelProject['questions'][string]['questionType'])
+            : 'open';
         questions[slotId] = {
           id: typeof q.id === 'string' && q.id ? q.id : createId('q'),
           slotId,
           slotLabel: typeof q.slotLabel === 'string' ? q.slotLabel : '',
+          questionType: qType,
           contentHtml: typeof q.contentHtml === 'string' ? q.contentHtml : '',
           answerHtml: typeof q.answerHtml === 'string' ? q.answerHtml : '',
           explanationHtml: typeof q.explanationHtml === 'string' ? q.explanationHtml : '',
+          options: Array.isArray(q.options)
+            ? (q.options as WheelProject['questions'][string]['options'])
+            : undefined,
+          correctOptionId: typeof q.correctOptionId === 'string' ? q.correctOptionId : undefined,
+          trueFalseAnswer: typeof q.trueFalseAnswer === 'boolean' ? q.trueFalseAnswer : undefined,
+          acceptedAnswers: Array.isArray(q.acceptedAnswers)
+            ? q.acceptedAnswers.filter((a): a is string => typeof a === 'string')
+            : undefined,
+          orderingItems: Array.isArray(q.orderingItems)
+            ? (q.orderingItems as WheelProject['questions'][string]['orderingItems'])
+            : undefined,
+          challengeTimeSec:
+            typeof q.challengeTimeSec === 'number' ? q.challengeTimeSec : undefined,
           image: q.image && typeof q.image === 'object' ? (q.image as WheelProject['questions'][string]['image']) : null,
           audio: q.audio && typeof q.audio === 'object' ? (q.audio as WheelProject['questions'][string]['audio']) : null,
           video: q.video && typeof q.video === 'object' ? (q.video as WheelProject['questions'][string]['video']) : null,

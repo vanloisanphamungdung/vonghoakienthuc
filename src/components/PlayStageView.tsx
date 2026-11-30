@@ -16,6 +16,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  BGM_STYLE_OPTIONS,
+  BgmStyle,
   GAME_MODE_LABELS,
   GameMode,
   QuestionItem,
@@ -89,14 +91,14 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
   // Background music lifecycle
   useEffect(() => {
     if (activeWheel.settings.bgmEnabled) {
-      soundEngine.startBgm(activeWheel.settings.bgmStyle);
+      soundEngine.startBgm(activeWheel.settings.bgmStyle, activeWheel.settings.bgmVolume ?? 0.7);
     } else {
       soundEngine.stopBgm();
     }
     return () => {
       soundEngine.stopBgm();
     };
-  }, [activeWheel.settings.bgmEnabled, activeWheel.settings.bgmStyle]);
+  }, [activeWheel.settings.bgmEnabled, activeWheel.settings.bgmStyle, activeWheel.settings.bgmVolume]);
 
   useEffect(() => {
     return () => {
@@ -157,6 +159,9 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
 
   const handleSpinStart = () => {
     if (isSpinning || availableSlots.length === 0) return false;
+    if (activeWheel.settings.bgmEnabled) {
+      soundEngine.startBgm(activeWheel.settings.bgmStyle, activeWheel.settings.bgmVolume ?? 0.7);
+    }
     setIsSpinning(true);
     return true;
   };
@@ -217,6 +222,9 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
 
   const handleTriggerSpinButton = () => {
     if (isSpinning || availableSlots.length === 0) return;
+    if (activeWheel.settings.bgmEnabled) {
+      soundEngine.startBgm(activeWheel.settings.bgmStyle, activeWheel.settings.bgmVolume ?? 0.7);
+    }
     setSpinTrigger((n) => n + 1);
   };
 
@@ -448,24 +456,55 @@ export const PlayStageView: React.FC<PlayStageViewProps> = ({
 
         {/* Utility buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              handleSettingsChange({
-                ...activeWheel.settings,
-                bgmEnabled: !activeWheel.settings.bgmEnabled,
-              })
-            }
-            title="Bật/Tắt nhạc nền"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            {activeWheel.settings.bgmEnabled ? (
-              <Music className="w-4 h-4 text-blue-600" />
-            ) : (
-              <VolumeX className="w-4 h-4 text-slate-400" />
-            )}
-            <span className="hidden sm:inline">Nhạc nền</span>
-          </button>
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                const nextEnabled = !activeWheel.settings.bgmEnabled;
+                if (nextEnabled) {
+                  soundEngine.startBgm(
+                    activeWheel.settings.bgmStyle,
+                    activeWheel.settings.bgmVolume ?? 0.7
+                  );
+                } else {
+                  soundEngine.stopBgm();
+                }
+                handleSettingsChange({
+                  ...activeWheel.settings,
+                  bgmEnabled: nextEnabled,
+                });
+              }}
+              title="Bật/Tắt nhạc nền trò chơi"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            >
+              {activeWheel.settings.bgmEnabled ? (
+                <Music className="w-4 h-4 text-blue-600" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
+              <span className="hidden sm:inline">Nhạc nền</span>
+            </button>
+            <select
+              value={activeWheel.settings.bgmStyle}
+              onChange={(e) => {
+                const nextStyle = e.target.value as BgmStyle;
+                soundEngine.startBgm(nextStyle, activeWheel.settings.bgmVolume ?? 0.7);
+                handleSettingsChange({
+                  ...activeWheel.settings,
+                  bgmEnabled: true,
+                  bgmStyle: nextStyle,
+                });
+              }}
+              aria-label="Chọn điệu nhạc nền"
+              className="border-l border-slate-200 bg-slate-50/70 px-2 py-2 text-xs font-medium text-slate-700 focus:outline-none max-w-[140px]"
+            >
+              {BGM_STYLE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <button
             type="button"

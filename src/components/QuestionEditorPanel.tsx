@@ -1,26 +1,34 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Copy,
   FileSpreadsheet,
   Image as ImageIcon,
   Music,
+  Plus,
   Search,
+  Timer,
   Trash2,
   Upload,
   Video,
 } from 'lucide-react';
 import {
   MediaAttachment,
+  OrderingItem,
+  QUESTION_TYPE_META,
+  QuestionChoiceOption,
   QuestionItem,
+  QuestionType,
   WheelSlot,
   createId,
 } from '../types/wheel';
 import {
   extractYouTubeEmbedUrl,
   getPopulatedSlotIds,
-  hasMeaningfulQuestionContent,
+  isQuestionPopulated,
 } from '../utils/formatters';
 import { RichTextEditor } from './RichTextEditor';
 import { WheelCanvas } from './WheelCanvas';
@@ -31,6 +39,24 @@ interface QuestionEditorPanelProps {
   paletteId: string;
   onUpdateQuestion: (slotId: string, updated: QuestionItem | null) => void;
   onOpenBulkImport: () => void;
+}
+
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+function createBlankMcqOptions(): QuestionChoiceOption[] {
+  return OPTION_LETTERS.slice(0, 4).map((letter) => ({
+    id: createId('opt'),
+    label: letter,
+    text: '',
+  }));
+}
+
+function createBlankOrderingItems(): OrderingItem[] {
+  return [
+    { id: createId('ord'), text: '' },
+    { id: createId('ord'), text: '' },
+    { id: createId('ord'), text: '' },
+  ];
 }
 
 export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
@@ -62,6 +88,7 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
         id: createId('q'),
         slotId: activeSlot.id,
         slotLabel: activeSlot.label,
+        questionType: 'open',
         contentHtml: '',
         answerHtml: '',
         explanationHtml: '',
@@ -83,9 +110,7 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
   const filteredSlots = useMemo(() => {
     return slots.filter((slot) => {
       const q = questions[slot.id];
-      const hasContent =
-        hasMeaningfulQuestionContent(q?.contentHtml) ||
-        Boolean(q?.image || q?.audio || q?.video);
+      const hasContent = isQuestionPopulated(q);
       if (filterStatus === 'missing' && hasContent) return false;
       if (filterStatus === 'filled' && !hasContent) return false;
       if (slotSearch.trim()) {
@@ -104,6 +129,107 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
       slotLabel: activeSlot.label,
       updatedAt: Date.now(),
     });
+  };
+
+  const handleSelectQuestionType = (nextType: QuestionType) => {
+    if (!activeQuestion) return;
+    const patch: Partial<QuestionItem> = { questionType: nextType };
+
+    if (nextType === 'multiple_choice' && (!activeQuestion.options || activeQuestion.options.length < 2)) {
+      const freshOpts = createBlankMcqOptions();
+      patch.options = freshOpts;
+      patch.correctOptionId = freshOpts[0].id;
+    } else if (nextType === 'true_false' && typeof activeQuestion.trueFalseAnswer !== 'boolean') {
+      patch.trueFalseAnswer = true;
+      if (!activeQuestion.answerHtml) {
+        patch.answerHtml = '<p>Đúng</p>';
+      }
+    } else if (nextType === 'ordering' && (!activeQuestion.orderingItems || activeQuestion.orderingItems.length < 2)) {
+      patch.orderingItems = createBlankOrderingItems();
+    } else if (nextType === 'challenge' && typeof activeQuestion.challengeTimeSec !== 'number') {
+      patch.challengeTimeSec = 30;
+    }
+
+    patchActiveQuestion(patch);
+  };
+
+  const handleOptionTextChange = (optId: string, text: string) => {
+    if (!activeQuestion) return;
+    const nextOptions = (activeQuestion.options || createBlankMcqOptions()).map((o) =>
+      o.id === optId ? { ...o, text } : o
+    );
+    const chosen = nextOptions.find((o) => o.id === activeQuestion.correctOptionId);
+    patchActiveQuestion({
+      options: nextOptions,
+      answerHtml: chosen && chosen.text.trim() ? `<p>${chosen.label}. ${chosen.text.trim()}</p>` : activeQuestion.answerHtml,
+    });
+  };
+
+  const handleSelectCorrectOption = (optId: string) => {
+    if (!activeQuestion) return;
+    const opts = activeQuestion.options || [];
+    const chosen = opts.find((o) => o.id === optId);
+    patchActiveQuestion({
+      correctOptionId: optId,
+      answerHtml: chosen
+        ? `<p>${chosen.label}${chosen.text.trim() ? `. ${chosen.text.trim()}` : ''}</p>`
+        : activeQuestion.answerHtml,
+    });
+  };
+
+  const handleAddOption = () => {
+    if (!activeQuestion) return;
+    const current = activeQuestion.options || createBlankMcqOptions();
+    if (current.length >= OPTION_LETTERS.length) return;
+    const nextOpts = [
+      ...current,
+      { id: createId('opt'), label: OPTION_LETTERS[current.length], text: '' },
+    ];
+    patchActiveQuestion({ options: nextOpts });
+  };
+
+  const handleRemoveOption = (optId: string) => {
+    if (!activeQuestion) return;
+    const current = activeQuestion.options || [];
+    if (current.length <= 2) return;
+    const reindexed = current
+      .filter((o) => o.id !== optId)
+      .map((o, idx) => ({ ...o, label: OPTION_LETTERS[idx] }));
+    const nextCorrect =
+      activeQuestion.correctOptionId === optId ? reindexed[0]?.id : activeQuestion.correctOptionId;
+    patchActiveQuestion({ options: reindexed, correctOptionId: nextCorrect });
+  };
+
+  const handleOrderingItemChange = (itemId: string, text: string) => {
+    if (!activeQuestion) return;
+    const nextItems = (activeQuestion.orderingItems || createBlankOrderingItems()).map((item) =>
+      item.id === itemId ? { ...item, text } : item
+    );
+    patchActiveQuestion({ orderingItems: nextItems });
+  };
+
+  const handleMoveOrderingItem = (index: number, direction: -1 | 1) => {
+    if (!activeQuestion) return;
+    const items = [...(activeQuestion.orderingItems || [])];
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= items.length) return;
+    const [moved] = items.splice(index, 1);
+    items.splice(targetIdx, 0, moved);
+    patchActiveQuestion({ orderingItems: items });
+  };
+
+  const handleAddOrderingItem = () => {
+    if (!activeQuestion) return;
+    const items = activeQuestion.orderingItems || createBlankOrderingItems();
+    if (items.length >= 8) return;
+    patchActiveQuestion({ orderingItems: [...items, { id: createId('ord'), text: '' }] });
+  };
+
+  const handleRemoveOrderingItem = (itemId: string) => {
+    if (!activeQuestion) return;
+    const items = activeQuestion.orderingItems || [];
+    if (items.length <= 2) return;
+    patchActiveQuestion({ orderingItems: items.filter((i) => i.id !== itemId) });
   };
 
   const handleFileUpload = (type: 'image' | 'audio' | 'video', file: File) => {
@@ -164,6 +290,8 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
       </div>
     );
   }
+
+  const activeType: QuestionType = activeQuestion?.questionType || 'open';
 
   return (
     <div className="space-y-4">
@@ -246,9 +374,8 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
           <div className="max-h-[340px] overflow-y-auto divide-y divide-slate-100">
             {filteredSlots.map((slot) => {
               const q = questions[slot.id];
-              const isFilled =
-                hasMeaningfulQuestionContent(q?.contentHtml) ||
-                Boolean(q?.image || q?.audio || q?.video);
+              const isFilled = isQuestionPopulated(q);
+              const qType = q?.questionType || 'open';
               const isSelected = activeSlot?.id === slot.id;
               return (
                 <button
@@ -272,14 +399,16 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">Số {slot.label}</div>
                       <div
-                        className={`text-xs flex items-center gap-1 mt-0.5 ${
+                        className={`text-xs flex items-center gap-1 mt-0.5 truncate ${
                           isFilled ? 'text-emerald-700' : 'text-amber-700'
                         }`}
                       >
                         {isFilled ? (
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Đã có câu hỏi</span>
+                            <span className="truncate">
+                              Đã có · {QUESTION_TYPE_META[qType].shortLabel}
+                            </span>
                           </>
                         ) : (
                           <>
@@ -363,7 +492,7 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
                       type="button"
                       disabled={!copyTargetSlotId}
                       onClick={handleCopyToSlot}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 whitespace-nowrap"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       Sao chép
@@ -374,7 +503,7 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateQuestion(activeSlot.id, null)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50 whitespace-nowrap"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Xóa câu hỏi
@@ -382,33 +511,327 @@ export const QuestionEditorPanel: React.FC<QuestionEditorPanelProps> = ({
               </div>
             </div>
 
+            {/* Question Type Dropdown List */}
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label
+                  htmlFor="question-type-select"
+                  className="text-xs font-bold text-slate-800 whitespace-nowrap"
+                >
+                  Dạng câu hỏi tương tác
+                </label>
+                <select
+                  id="question-type-select"
+                  value={activeType}
+                  onChange={(e) => handleSelectQuestionType(e.target.value as QuestionType)}
+                  className="flex-1 min-w-[220px] sm:max-w-sm rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:border-blue-500"
+                >
+                  {(Object.keys(QUESTION_TYPE_META) as QuestionType[]).map((qType) => (
+                    <option key={qType} value={qType}>
+                      {QUESTION_TYPE_META[qType].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-slate-600">{QUESTION_TYPE_META[activeType].description}</p>
+            </div>
+
             <RichTextEditor
-              label="Nội dung câu hỏi / Nhiệm vụ học tập"
+              label={
+                activeType === 'challenge'
+                  ? 'Nội dung thử thách / Nhiệm vụ học tập'
+                  : 'Nội dung câu hỏi / Đề bài'
+              }
               contentKey={`${activeSlot.id}_content`}
               value={activeQuestion.contentHtml}
               onChange={(html) => patchActiveQuestion({ contentHtml: html })}
-              placeholder="Nhập câu hỏi, yêu cầu thảo luận hoặc công thức toán học..."
-              minHeightClass="min-h-[140px]"
+              placeholder={
+                activeType === 'fill_blank'
+                  ? 'Ví dụ: Thủ đô của nước Việt Nam là _____.'
+                  : activeType === 'ordering'
+                  ? 'Ví dụ: Hãy sắp xếp các sự kiện sau theo đúng trình tự thời gian...'
+                  : 'Nhập câu hỏi, yêu cầu thảo luận hoặc công thức toán học...'
+              }
+              minHeightClass="min-h-[130px]"
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <RichTextEditor
-                label="Đáp án (không bắt buộc)"
-                contentKey={`${activeSlot.id}_answer`}
-                value={activeQuestion.answerHtml || ''}
-                onChange={(html) => patchActiveQuestion({ answerHtml: html })}
-                placeholder="Nhập đáp án đúng..."
-                minHeightClass="min-h-[96px]"
-              />
+            {/* Type-Specific Interactive Answer Builder */}
+            {activeType === 'multiple_choice' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">
+                      Các phương án lựa chọn (bấm chọn phương án Đúng)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Học sinh có thể bấm trực tiếp vào đáp án trên màn hình trò chơi để chấm điểm ngay
+                    </p>
+                  </div>
+                  {(activeQuestion.options?.length || 0) < OPTION_LETTERS.length && (
+                    <button
+                      type="button"
+                      onClick={handleAddOption}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Thêm lựa chọn
+                    </button>
+                  )}
+                </div>
 
-              <RichTextEditor
-                label="Giải thích đáp án (không bắt buộc)"
-                contentKey={`${activeSlot.id}_explanation`}
-                value={activeQuestion.explanationHtml || ''}
-                onChange={(html) => patchActiveQuestion({ explanationHtml: html })}
-                placeholder="Nhập phần gợi ý hoặc giải thích chi tiết..."
-                minHeightClass="min-h-[96px]"
-              />
+                <div className="space-y-2">
+                  {(activeQuestion.options || createBlankMcqOptions()).map((opt) => {
+                    const isCorrect = activeQuestion.correctOptionId === opt.id;
+                    return (
+                      <div key={opt.id} className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectCorrectOption(opt.id)}
+                          title="Đánh dấu là đáp án đúng"
+                          className={`w-9 h-9 rounded-xl font-display font-bold text-sm border transition-colors shrink-0 ${
+                            isCorrect
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                        <input
+                          type="text"
+                          value={opt.text}
+                          onChange={(e) => handleOptionTextChange(opt.id, e.target.value)}
+                          placeholder={`Nhập nội dung phương án ${opt.label}...`}
+                          className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSelectCorrectOption(opt.id)}
+                          className={`px-2.5 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap ${
+                            isCorrect
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-white text-slate-500 border-slate-200 hover:text-slate-800'
+                          }`}
+                        >
+                          {isCorrect ? 'Đáp án đúng' : 'Chọn đúng'}
+                        </button>
+                        {(activeQuestion.options?.length || 0) > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveOption(opt.id)}
+                            className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            title="Xóa lựa chọn"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {activeType === 'true_false' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div className="text-xs font-bold text-slate-900">Đáp án chính xác của nhận định</div>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchActiveQuestion({ trueFalseAnswer: true, answerHtml: '<p>Đúng</p>' })
+                    }
+                    className={`py-3 px-4 rounded-xl border text-sm font-bold transition-all ${
+                      (activeQuestion.trueFalseAnswer ?? true) === true
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    ĐÚNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchActiveQuestion({ trueFalseAnswer: false, answerHtml: '<p>Sai</p>' })
+                    }
+                    className={`py-3 px-4 rounded-xl border text-sm font-bold transition-all ${
+                      activeQuestion.trueFalseAnswer === false
+                        ? 'border-red-600 bg-red-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    SAI
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeType === 'fill_blank' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-900 mb-1">
+                    Đáp án đúng chính thức
+                  </label>
+                  <input
+                    type="text"
+                    value={activeQuestion.acceptedAnswers?.[0] || ''}
+                    onChange={(e) => {
+                      const primary = e.target.value;
+                      const rest = (activeQuestion.acceptedAnswers || []).slice(1);
+                      patchActiveQuestion({
+                        acceptedAnswers: [primary, ...rest],
+                        answerHtml: primary.trim() ? `<p>${primary.trim()}</p>` : '',
+                      });
+                    }}
+                    placeholder="Nhập từ hoặc số cần điền..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Các cách trả lời đồng nghĩa khác (cách nhau bằng dấu phẩy, không bắt buộc)
+                  </label>
+                  <input
+                    type="text"
+                    value={(activeQuestion.acceptedAnswers || []).slice(1).join(', ')}
+                    onChange={(e) => {
+                      const primary = activeQuestion.acceptedAnswers?.[0] || '';
+                      const extras = e.target.value
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter((s) => s.length > 0);
+                      patchActiveQuestion({ acceptedAnswers: [primary, ...extras] });
+                    }}
+                    placeholder="Ví dụ: Ha Noi, Thủ đô Hà Nội..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            {activeType === 'ordering' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900">
+                      Thứ tự đúng từ trên xuống dưới
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Khi quay vào ô này, các mục sẽ tự động xáo trộn để học sinh sắp xếp lại đúng thứ tự
+                    </p>
+                  </div>
+                  {(activeQuestion.orderingItems?.length || 0) < 8 && (
+                    <button
+                      type="button"
+                      onClick={handleAddOrderingItem}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Thêm bước
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  {(activeQuestion.orderingItems || createBlankOrderingItems()).map((item, idx) => (
+                    <div key={item.id} className="flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-lg bg-blue-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={item.text}
+                        onChange={(e) => handleOrderingItemChange(item.id, e.target.value)}
+                        placeholder={`Nội dung mục thứ ${idx + 1}...`}
+                        className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-blue-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveOrderingItem(idx, -1)}
+                        className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+                        title="Đưa lên"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === (activeQuestion.orderingItems?.length || 0) - 1}
+                        onClick={() => handleMoveOrderingItem(idx, 1)}
+                        className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+                        title="Đưa xuống"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      {(activeQuestion.orderingItems?.length || 0) > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOrderingItem(item.id)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          title="Xóa bước"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeType === 'challenge' && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Timer className="w-5 h-5 text-blue-600 shrink-0" />
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Đồng hồ đếm ngược thử thách
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Hiển thị bộ đếm thời gian trực tiếp trên cửa sổ nhiệm vụ
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[0, 15, 30, 45, 60, 90].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => patchActiveQuestion({ challengeTimeSec: sec })}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap tabular-nums ${
+                        (activeQuestion.challengeTimeSec ?? 30) === sec
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {sec === 0 ? 'Không giới hạn' : `${sec} giây`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {(activeType === 'open' || activeType === 'challenge') && (
+                <RichTextEditor
+                  label="Đáp án / Kết quả mẫu (không bắt buộc)"
+                  contentKey={`${activeSlot.id}_answer`}
+                  value={activeQuestion.answerHtml || ''}
+                  onChange={(html) => patchActiveQuestion({ answerHtml: html })}
+                  placeholder="Nhập đáp án đúng hoặc tiêu chí hoàn thành..."
+                  minHeightClass="min-h-[96px]"
+                />
+              )}
+
+              <div className={activeType === 'open' || activeType === 'challenge' ? '' : 'md:col-span-2'}>
+                <RichTextEditor
+                  label="Giải thích đáp án (không bắt buộc)"
+                  contentKey={`${activeSlot.id}_explanation`}
+                  value={activeQuestion.explanationHtml || ''}
+                  onChange={(html) => patchActiveQuestion({ explanationHtml: html })}
+                  placeholder="Nhập phần gợi ý hoặc giải thích chi tiết..."
+                  minHeightClass="min-h-[96px]"
+                />
+              </div>
             </div>
 
             {/* Multimedia attachments */}

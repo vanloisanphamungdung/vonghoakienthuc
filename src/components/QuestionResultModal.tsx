@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Check,
   CheckCircle2,
@@ -10,9 +12,14 @@ import {
   HelpCircle,
   Loader2,
   MessageSquareHeart,
+  Pause,
+  Play,
   PlusCircle,
+  RotateCcw,
   RotateCw,
+  Send,
   Square,
+  Timer,
   Trash2,
   Undo2,
   Volume2,
@@ -21,7 +28,10 @@ import {
 } from 'lucide-react';
 import {
   GameMode,
+  OrderingItem,
+  QUESTION_TYPE_META,
   QuestionItem,
+  QuestionType,
   TeamItem,
   WheelSettings,
   WheelSlot,
@@ -33,11 +43,17 @@ import {
   getVoiceById,
 } from '../types/voices';
 import {
+  buildAnswerSpeechText,
+  buildQuestionSpeechText,
   extractYouTubeEmbedUrl,
   getContrastTextColor,
   hasMeaningfulQuestionContent,
+  isQuestionPopulated,
+  normalizeAnswerCompare,
   prepareTextForSpeech,
+  stripHtmlToText,
 } from '../utils/formatters';
+import { soundEngine } from '../utils/sound';
 import { speakWithAiVoice, stopAiSpeech } from '../utils/ttsClient';
 import { RichContentRenderer } from './RichContentRenderer';
 import { RichTextEditor } from './RichTextEditor';
@@ -63,6 +79,20 @@ interface QuestionResultModalProps {
 
 type TtsTarget = 'question' | 'answer' | 'explanation' | 'feedback';
 
+function shuffleOrderingItems(items: OrderingItem[]): OrderingItem[] {
+  if (items.length <= 1) return [...items];
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  const sameOrder = copy.every((item, idx) => item.id === items[idx].id);
+  if (sameOrder && copy.length >= 2) {
+    [copy[0], copy[1]] = [copy[1], copy[0]];
+  }
+  return copy;
+}
+
 export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
   isOpen,
   slot,
@@ -86,8 +116,21 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
   const [markedOutcome, setMarkedOutcome] = useState<'correct' | 'wrong' | null>(null);
   const [feedbackText, setFeedbackText] = useState('');
   const [isQuickEditing, setIsQuickEditing] = useState(false);
+  const [draftType, setDraftType] = useState<QuestionType>('open');
   const [draftContent, setDraftContent] = useState('');
   const [draftAnswer, setDraftAnswer] = useState('');
+
+  // Interactive Question States
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [selectedTrueFalse, setSelectedTrueFalse] = useState<boolean | null>(null);
+  const [fillInput, setFillInput] = useState('');
+  const [fillChecked, setFillChecked] = useState<boolean | null>(null);
+  const [orderingDraft, setOrderingDraft] = useState<OrderingItem[]>([]);
+  const [orderingChecked, setOrderingChecked] = useState<boolean | null>(null);
+
+  // Challenge Countdown Timer State
+  const [timerSecondsLeft, setTimerSecondsLeft] = useState<number>(0);
+  const [timerRunning, setTimerRunning] = useState(false);
 
   // AI Voice TTS State
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>(settings.aiVoiceId || 'nu_mai');
@@ -105,6 +148,14 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
   useEffect(() => {
     setSelectedAnswerVoiceId(settings.aiAnswerVoiceId || settings.aiVoiceId || 'nu_thao');
   }, [settings.aiAnswerVoiceId, settings.aiVoiceId]);
+
+  // Smoothly duck background music when AI voice is active
+  useEffect(() => {
+    soundEngine.setBgmDucking(ttsStatus !== 'idle');
+    return () => {
+      soundEngine.setBgmDucking(false);
+    };
+  }, [ttsStatus]);
 
   const speakRawText = useCallback(
     async (target: TtsTarget, textToSpeak: string, voiceId: string, allowToggleStop = true) => {
@@ -144,32 +195,43 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
     [ttsStatus, ttsTarget]
   );
 
-  const handleSpeakHtml = useCallback(
-    async (
-      target: 'question' | 'answer' | 'explanation',
-      htmlToRead: string,
-      overrideVoiceId?: string,
-      allowToggleStop = true
-    ) => {
-      const spokenText = prepareTextForSpeech(htmlToRead);
-      if (!spokenText) {
+  const handleSpeakQuestion = useCallback(
+    async (q: QuestionItem, overrideVoiceId?: string, allowToggleStop = true) => {
+      if (!slot) return;
+      const formatted = buildQuestionSpeechText(slot.label, q);
+      if (!formatted.trim()) {
         setTtsError('Không có nội dung chữ để đọc.');
         return;
       }
-
-      const voiceToUse =
-        overrideVoiceId || (target === 'question' ? selectedVoiceId : selectedAnswerVoiceId);
-
-      const formatted =
-        target === 'question' && slot
-          ? `Câu hỏi số ${slot.label}. ${spokenText}`
-          : target === 'answer'
-          ? `Đáp án đúng là: ${spokenText}`
-          : `Giải thích: ${spokenText}`;
-
-      await speakRawText(target, formatted, voiceToUse, allowToggleStop);
+      const voiceToUse = overrideVoiceId || selectedVoiceId;
+      await speakRawText('question', formatted, voiceToUse, allowToggleStop);
     },
-    [selectedVoiceId, selectedAnswerVoiceId, slot, speakRawText]
+    [selectedVoiceId, slot, speakRawText]
+  );
+
+  const handleSpeakAnswer = useCallback(
+    async (q: QuestionItem, overrideVoiceId?: string, allowToggleStop = true) => {
+      const spokenText = buildAnswerSpeechText(q);
+      if (!spokenText) {
+        setTtsError('Không có nội dung đáp án để đọc.');
+        return;
+      }
+      const voiceToUse = overrideVoiceId || selectedAnswerVoiceId;
+      await speakRawText('answer', `Đáp án đúng là: ${spokenText}`, voiceToUse, allowToggleStop);
+    },
+    [selectedAnswerVoiceId, speakRawText]
+  );
+
+  const handleSpeakExplanation = useCallback(
+    async (htmlToRead: string) => {
+      const spokenText = prepareTextForSpeech(htmlToRead);
+      if (!spokenText) {
+        setTtsError('Không có nội dung giải thích để đọc.');
+        return;
+      }
+      await speakRawText('explanation', `Giải thích: ${spokenText}`, selectedAnswerVoiceId, true);
+    },
+    [selectedAnswerVoiceId, speakRawText]
   );
 
   useEffect(() => {
@@ -179,18 +241,52 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
       setMarkedOutcome(null);
       setFeedbackText('');
       setIsQuickEditing(false);
+      setDraftType(question?.questionType || 'open');
       setDraftContent(question?.contentHtml || '');
       setDraftAnswer(question?.answerHtml || '');
+      setSelectedOptionId(null);
+      setSelectedTrueFalse(null);
+      setFillInput('');
+      setFillChecked(null);
+      const validOrderItems = (question?.orderingItems || []).filter((i) => i.text.trim().length > 0);
+      setOrderingDraft(shuffleOrderingItems(validOrderItems));
+      setOrderingChecked(null);
+      setTimerSecondsLeft(question?.challengeTimeSec || 0);
+      setTimerRunning(false);
       setTtsError('');
       setTtsStatus('idle');
       setTtsTarget(null);
     } else {
       stopAiSpeech();
+      setTimerRunning(false);
     }
     return () => {
       stopAiSpeech();
     };
   }, [isOpen, slot?.id, question]);
+
+  // Challenge countdown tick
+  useEffect(() => {
+    if (!isOpen || !timerRunning) return;
+    if (timerSecondsLeft <= 0) {
+      setTimerRunning(false);
+      soundEngine.playTimerDone();
+      return;
+    }
+    const id = window.setInterval(() => {
+      setTimerSecondsLeft((prev) => {
+        const next = Math.max(0, prev - 1);
+        if (next > 0 && next <= 5) {
+          soundEngine.playTimerTick();
+        } else if (next === 0) {
+          soundEngine.playTimerDone();
+          setTimerRunning(false);
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen, timerRunning, timerSecondsLeft]);
 
   // Auto-read question when modal opens if enabled
   useEffect(() => {
@@ -199,9 +295,9 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
       (settings.aiVoiceEnabled ?? true) &&
       settings.autoReadQuestion &&
       question &&
-      hasMeaningfulQuestionContent(question.contentHtml)
+      isQuestionPopulated(question)
     ) {
-      void handleSpeakHtml('question', question.contentHtml, settings.aiVoiceId || 'nu_mai', false);
+      void handleSpeakQuestion(question, settings.aiVoiceId || 'nu_mai', false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, slot?.id]);
@@ -209,8 +305,10 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
   if (!isOpen || !slot) return null;
 
   const badgeTextColor = getContrastTextColor(sliceColor);
-  const hasQuestion = hasMeaningfulQuestionContent(question?.contentHtml);
-  const hasAnswer = hasMeaningfulQuestionContent(question?.answerHtml);
+  const hasQuestion = isQuestionPopulated(question);
+  const questionType: QuestionType = question?.questionType || 'open';
+  const computedAnswerSpeech = question ? buildAnswerSpeechText(question) : '';
+  const hasAnswer = hasMeaningfulQuestionContent(question?.answerHtml) || computedAnswerSpeech.length > 0;
   const hasExplanation = hasMeaningfulQuestionContent(question?.explanationHtml);
   const aiVoiceAllowed = settings.aiVoiceEnabled ?? true;
   const activeQuestionVoice = getVoiceById(selectedVoiceId);
@@ -227,23 +325,23 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
       aiVoiceAllowed &&
       (settings.autoReadAnswer ?? true) &&
       hasAnswer &&
-      question?.answerHtml
+      question
     ) {
-      void handleSpeakHtml('answer', question.answerHtml, activeAnswerVoice.id, false);
+      void handleSpeakAnswer(question, activeAnswerVoice.id, false);
     }
   };
 
-  const handleMark = (outcome: 'correct' | 'wrong') => {
+  const handleMark = (outcome: 'correct' | 'wrong', forceIncludeAnswer = false) => {
     if (markedOutcome !== null) return;
     setMarkedOutcome(outcome);
     onMarkOutcome(outcome);
 
-    const spokenAns = hasAnswer ? prepareTextForSpeech(question?.answerHtml || '') : '';
+    const spokenAns = question ? buildAnswerSpeechText(question) : '';
     const message = buildAnswerFeedbackText({
       outcome,
       teamName: gameMode === 'teams' ? activeTeam?.name : null,
       spokenAnswer: spokenAns,
-      includeAnswer: showAnswer && hasAnswer,
+      includeAnswer: (showAnswer || forceIncludeAnswer) && spokenAns.length > 0,
     });
     setFeedbackText(message);
 
@@ -252,14 +350,78 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
     }
   };
 
+  const handleChooseMcqOption = (optId: string) => {
+    if (!question || selectedOptionId !== null) return;
+    setSelectedOptionId(optId);
+    const isCorrect = optId === question.correctOptionId;
+    setShowAnswer(true);
+    handleMark(isCorrect ? 'correct' : 'wrong', true);
+  };
+
+  const handleChooseTrueFalse = (choice: boolean) => {
+    if (!question || selectedTrueFalse !== null) return;
+    setSelectedTrueFalse(choice);
+    const expected = question.trueFalseAnswer ?? true;
+    const isCorrect = choice === expected;
+    setShowAnswer(true);
+    handleMark(isCorrect ? 'correct' : 'wrong', true);
+  };
+
+  const handleCheckFillBlank = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!question || fillChecked !== null || !fillInput.trim()) return;
+    const normalizedUser = normalizeAnswerCompare(fillInput);
+    const validPool = [
+      ...(question.acceptedAnswers || []),
+      stripHtmlToText(question.answerHtml || ''),
+    ]
+      .map(normalizeAnswerCompare)
+      .filter((s) => s.length > 0);
+    const isCorrect = validPool.includes(normalizedUser);
+    setFillChecked(isCorrect);
+    setShowAnswer(true);
+    handleMark(isCorrect ? 'correct' : 'wrong', true);
+  };
+
+  const handleMoveOrderItem = (index: number, dir: -1 | 1) => {
+    if (orderingChecked !== null) return;
+    const targetIdx = index + dir;
+    if (targetIdx < 0 || targetIdx >= orderingDraft.length) return;
+    const next = [...orderingDraft];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    setOrderingDraft(next);
+  };
+
+  const handleCheckOrdering = () => {
+    if (!question || orderingChecked !== null) return;
+    const expectedOrder = (question.orderingItems || []).filter((i) => i.text.trim().length > 0);
+    const isCorrect =
+      orderingDraft.length === expectedOrder.length &&
+      orderingDraft.every((item, idx) => item.id === expectedOrder[idx]?.id);
+    setOrderingChecked(isCorrect);
+    setShowAnswer(true);
+    handleMark(isCorrect ? 'correct' : 'wrong', true);
+  };
+
   const handleSaveQuickQuestion = () => {
     const newQuestion: QuestionItem = {
       id: question?.id || createId('q'),
       slotId: slot.id,
       slotLabel: slot.label,
+      questionType: draftType,
       contentHtml: draftContent,
       answerHtml: draftAnswer,
       explanationHtml: question?.explanationHtml || '',
+      acceptedAnswers:
+        draftType === 'fill_blank' && stripHtmlToText(draftAnswer)
+          ? [stripHtmlToText(draftAnswer)]
+          : question?.acceptedAnswers,
+      trueFalseAnswer:
+        draftType === 'true_false'
+          ? !stripHtmlToText(draftAnswer).toLowerCase().includes('sai')
+          : question?.trueFalseAnswer,
+      challengeTimeSec: draftType === 'challenge' ? 30 : question?.challengeTimeSec,
       image: question?.image || null,
       audio: question?.audio || null,
       video: question?.video || null,
@@ -288,6 +450,11 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
     </>
   );
 
+  const validMcqOptions = (question?.options || []).filter((o) => o.text.trim().length > 0);
+  const validOrderingExpected = (question?.orderingItems || []).filter(
+    (i) => i.text.trim().length > 0
+  );
+
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -314,7 +481,11 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
               </div>
 
               <div className="min-w-0">
-                <div className="text-xs font-semibold opacity-90">Kết quả vòng hoa kiến thức</div>
+                <div className="text-xs font-semibold opacity-90">
+                  {hasQuestion
+                    ? `${QUESTION_TYPE_META[questionType].label} · Vòng hoa kiến thức`
+                    : 'Kết quả vòng hoa kiến thức'}
+                </div>
                 <h2 className="text-xl sm:text-2xl font-display font-bold truncate">
                   Câu hỏi ô số {slot.label}
                 </h2>
@@ -340,6 +511,22 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
           <div className="p-6 sm:p-7 space-y-5 max-h-[65vh] overflow-y-auto">
             {isQuickEditing ? (
               <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Dạng câu hỏi
+                  </label>
+                  <select
+                    value={draftType}
+                    onChange={(e) => setDraftType(e.target.value as QuestionType)}
+                    className="w-full sm:w-auto rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold bg-white"
+                  >
+                    {(Object.keys(QUESTION_TYPE_META) as QuestionType[]).map((qt) => (
+                      <option key={qt} value={qt}>
+                        {QUESTION_TYPE_META[qt].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <RichTextEditor
                   label={`Bổ sung câu hỏi cho số ${slot.label}`}
                   contentKey={`quick_${slot.id}`}
@@ -398,7 +585,7 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => void handleSpeakHtml('question', question.contentHtml)}
+                      onClick={() => void handleSpeakQuestion(question)}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                         ttsTarget === 'question' && ttsStatus === 'playing'
                           ? 'bg-red-600 text-white hover:bg-red-700'
@@ -431,9 +618,274 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
                   </div>
                 )}
 
-                <div className="text-lg sm:text-xl text-slate-900 font-medium leading-relaxed">
-                  <RichContentRenderer html={question.contentHtml} />
-                </div>
+                {hasMeaningfulQuestionContent(question.contentHtml) && (
+                  <div className="text-lg sm:text-xl text-slate-900 font-medium leading-relaxed">
+                    <RichContentRenderer html={question.contentHtml} />
+                  </div>
+                )}
+
+                {/* Interactive Controls for Multiple Choice */}
+                {questionType === 'multiple_choice' && validMcqOptions.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {validMcqOptions.map((opt) => {
+                      const isChosen = selectedOptionId === opt.id;
+                      const isCorrectOption = opt.id === question.correctOptionId;
+                      const revealed = selectedOptionId !== null || showAnswer;
+
+                      let cardStyle =
+                        'border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-900';
+                      let badgeStyle = 'bg-slate-100 text-slate-700';
+
+                      if (revealed && isCorrectOption) {
+                        cardStyle = 'border-emerald-500 bg-emerald-50 text-emerald-950';
+                        badgeStyle = 'bg-emerald-600 text-white';
+                      } else if (isChosen && !isCorrectOption) {
+                        cardStyle = 'border-red-400 bg-red-50 text-red-950';
+                        badgeStyle = 'bg-red-600 text-white';
+                      }
+
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={selectedOptionId !== null}
+                          onClick={() => handleChooseMcqOption(opt.id)}
+                          className={`rounded-2xl border-2 p-3.5 text-left flex items-center gap-3 transition-all ${cardStyle}`}
+                        >
+                          <span
+                            className={`w-9 h-9 rounded-xl font-display font-extrabold text-sm flex items-center justify-center shrink-0 ${badgeStyle}`}
+                          >
+                            {opt.label}
+                          </span>
+                          <span className="flex-1 text-sm sm:text-base font-semibold leading-snug">
+                            {opt.text}
+                          </span>
+                          {revealed && isCorrectOption && (
+                            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                          )}
+                          {isChosen && !isCorrectOption && (
+                            <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Interactive Controls for True / False */}
+                {questionType === 'true_false' && (
+                  <div className="grid grid-cols-2 gap-4">
+                    {[
+                      { val: true, label: 'ĐÚNG' },
+                      { val: false, label: 'SAI' },
+                    ].map((btn) => {
+                      const expected = question.trueFalseAnswer ?? true;
+                      const isChosen = selectedTrueFalse === btn.val;
+                      const revealed = selectedTrueFalse !== null || showAnswer;
+                      const isCorrectChoice = btn.val === expected;
+
+                      let cls =
+                        'border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/40 text-slate-900';
+                      if (revealed && isCorrectChoice) {
+                        cls = 'border-emerald-500 bg-emerald-600 text-white';
+                      } else if (isChosen && !isCorrectChoice) {
+                        cls = 'border-red-500 bg-red-600 text-white';
+                      }
+
+                      return (
+                        <button
+                          key={String(btn.val)}
+                          type="button"
+                          disabled={selectedTrueFalse !== null}
+                          onClick={() => handleChooseTrueFalse(btn.val)}
+                          className={`rounded-2xl border-2 py-4 px-5 font-display text-lg font-extrabold flex items-center justify-center gap-2 transition-all ${cls}`}
+                        >
+                          {btn.val ? (
+                            <CheckCircle2 className="w-5 h-5" />
+                          ) : (
+                            <XCircle className="w-5 h-5" />
+                          )}
+                          <span>{btn.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Interactive Controls for Fill in the Blank */}
+                {questionType === 'fill_blank' && (
+                  <form onSubmit={handleCheckFillBlank} className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        disabled={fillChecked !== null}
+                        value={fillInput}
+                        onChange={(e) => setFillInput(e.target.value)}
+                        placeholder="Nhập đáp án của học sinh..."
+                        className={`flex-1 min-w-[200px] rounded-xl border-2 px-4 py-3 text-base font-semibold focus:outline-none ${
+                          fillChecked === true
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-950'
+                            : fillChecked === false
+                            ? 'border-red-400 bg-red-50 text-red-950'
+                            : 'border-slate-200 bg-white focus:border-blue-500'
+                        }`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={fillChecked !== null || !fillInput.trim()}
+                        className="inline-flex items-center gap-1.5 px-5 py-3 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-45 whitespace-nowrap"
+                      >
+                        <Send className="w-4 h-4" />
+                        Kiểm tra đáp án
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Interactive Controls for Ordering */}
+                {questionType === 'ordering' && orderingDraft.length > 0 && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        Sắp xếp các bước theo thứ tự đúng (dùng nút mũi tên để di chuyển):
+                      </span>
+                      <button
+                        type="button"
+                        disabled={orderingChecked !== null}
+                        onClick={handleCheckOrdering}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-45 whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Kiểm tra thứ tự
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {orderingDraft.map((item, idx) => {
+                        const expectedId = validOrderingExpected[idx]?.id;
+                        const isPositionRight = orderingChecked !== null && item.id === expectedId;
+                        return (
+                          <div
+                            key={item.id}
+                            className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
+                              orderingChecked === null
+                                ? 'bg-white border-slate-200'
+                                : isPositionRight
+                                ? 'bg-emerald-50 border-emerald-300'
+                                : 'bg-red-50 border-red-300'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-7 h-7 rounded-lg font-display font-bold text-xs flex items-center justify-center shrink-0 tabular-nums ${
+                                  orderingChecked === null
+                                    ? 'bg-slate-800 text-white'
+                                    : isPositionRight
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-red-600 text-white'
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <span className="text-sm font-semibold text-slate-900">
+                                {item.text}
+                              </span>
+                            </div>
+
+                            {orderingChecked === null && (
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveOrderItem(idx, -1)}
+                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                                  title="Chuyển lên"
+                                >
+                                  <ArrowUp className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === orderingDraft.length - 1}
+                                  onClick={() => handleMoveOrderItem(idx, 1)}
+                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-30"
+                                  title="Chuyển xuống"
+                                >
+                                  <ArrowDown className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Countdown Timer for Challenge Type */}
+                {questionType === 'challenge' && (question.challengeTimeSec ?? 0) > 0 && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <Timer
+                        className={`w-6 h-6 ${
+                          timerSecondsLeft <= 5 && timerRunning ? 'text-red-600' : 'text-amber-700'
+                        }`}
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-amber-900">
+                          Thời gian thực hiện thử thách
+                        </div>
+                        <div
+                          className={`text-3xl font-display font-extrabold tabular-nums ${
+                            timerSecondsLeft === 0
+                              ? 'text-red-600'
+                              : timerSecondsLeft <= 5
+                              ? 'text-red-600'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {String(Math.floor(timerSecondsLeft / 60)).padStart(2, '0')}:
+                          {String(timerSecondsLeft % 60).padStart(2, '0')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={timerSecondsLeft === 0}
+                        onClick={() => setTimerRunning((r) => !r)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white transition-colors whitespace-nowrap disabled:opacity-45 ${
+                          timerRunning
+                            ? 'bg-amber-600 hover:bg-amber-700'
+                            : 'bg-blue-600 hover:bg-blue-700'
+                        }`}
+                      >
+                        {timerRunning ? (
+                          <>
+                            <Pause className="w-3.5 h-3.5" />
+                            Tạm dừng
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            Bắt đầu đếm ngược
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setTimerSecondsLeft(question.challengeTimeSec || 0);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-amber-200 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-100 whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Đặt lại
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Media attachments */}
                 {question.image && (
@@ -510,7 +962,7 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => void handleSpeakHtml('answer', question.answerHtml || '')}
+                            onClick={() => void handleSpeakAnswer(question)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                           >
                             {ttsTarget === 'answer' && ttsStatus === 'loading' ? (
@@ -533,11 +985,21 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
                         </div>
                       )}
                     </div>
-                    {hasAnswer ? (
+                    {questionType === 'ordering' && validOrderingExpected.length > 0 ? (
+                      <ol className="list-decimal list-inside space-y-1 text-sm sm:text-base font-semibold text-emerald-950">
+                        {validOrderingExpected.map((step) => (
+                          <li key={step.id}>{step.text}</li>
+                        ))}
+                      </ol>
+                    ) : hasMeaningfulQuestionContent(question.answerHtml) ? (
                       <RichContentRenderer
                         html={question.answerHtml || ''}
                         className="text-base font-semibold text-emerald-950"
                       />
+                    ) : computedAnswerSpeech ? (
+                      <p className="text-base font-semibold text-emerald-950">
+                        {computedAnswerSpeech}
+                      </p>
                     ) : (
                       <p className="text-sm text-emerald-800 italic">
                         Giáo viên chưa nhập đáp án cho câu hỏi này.
@@ -562,7 +1024,7 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            void handleSpeakHtml('explanation', question.explanationHtml || '')
+                            void handleSpeakExplanation(question.explanationHtml || '')
                           }
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-blue-200 text-xs font-semibold text-blue-800 hover:bg-blue-100 whitespace-nowrap"
                         >
@@ -721,43 +1183,38 @@ export const QuestionResultModal: React.FC<QuestionResultModalProps> = ({
               )}
 
               {/* Scoring & Answer Feedback buttons */}
-              {(gameMode === 'teams' ||
-                gameMode === 'quick_quiz' ||
-                gameMode === 'individual' ||
-                gameMode === 'class') && (
-                <div className="flex items-center gap-1.5 pl-1">
-                  <button
-                    type="button"
-                    disabled={markedOutcome !== null}
-                    onClick={() => handleMark('correct')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                      markedOutcome === 'correct'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-45'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Đúng
-                    {gameMode === 'teams' ? ` (+${settings.pointsPerCorrect})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={markedOutcome !== null}
-                    onClick={() => handleMark('wrong')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                      markedOutcome === 'wrong'
-                        ? 'bg-red-600 text-white'
-                        : 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100 disabled:opacity-45'
-                    }`}
-                  >
-                    <XCircle className="w-4 h-4" />
-                    Chưa đúng
-                    {gameMode === 'teams' && settings.enablePenalty
-                      ? ` (-${settings.pointsPenalty})`
-                      : ''}
-                  </button>
-                </div>
-              )}
+              <div className="flex items-center gap-1.5 pl-1">
+                <button
+                  type="button"
+                  disabled={markedOutcome !== null}
+                  onClick={() => handleMark('correct')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    markedOutcome === 'correct'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-45'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Đúng
+                  {gameMode === 'teams' ? ` (+${settings.pointsPerCorrect})` : ''}
+                </button>
+                <button
+                  type="button"
+                  disabled={markedOutcome !== null}
+                  onClick={() => handleMark('wrong')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                    markedOutcome === 'wrong'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100 disabled:opacity-45'
+                  }`}
+                >
+                  <XCircle className="w-4 h-4" />
+                  Chưa đúng
+                  {gameMode === 'teams' && settings.enablePenalty
+                    ? ` (-${settings.pointsPenalty})`
+                    : ''}
+                </button>
+              </div>
             </div>
 
             {/* Keep/Remove Toggle, Close & Spin Next */}

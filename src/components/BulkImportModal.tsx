@@ -9,7 +9,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { QuestionItem, WheelSlot, createId } from '../types/wheel';
+import {
+  QUESTION_TYPE_META,
+  QuestionItem,
+  QuestionType,
+  WheelSlot,
+  createId,
+} from '../types/wheel';
 
 interface BulkImportModalProps {
   isOpen: boolean;
@@ -25,15 +31,28 @@ interface BulkImportModalProps {
 interface ParsedPreviewRow {
   rowIndex: number;
   slotLabel: string;
+  questionType: QuestionType;
   questionText: string;
   answerText: string;
   explanationText: string;
+  optionsRaw: string;
   hasMissingQuestion: boolean;
   hasMissingLabel: boolean;
   isDuplicateLabel: boolean;
 }
 
 type ImportSourceTab = 'excel' | 'paste';
+
+function parseQuestionTypeCell(raw: string): QuestionType {
+  const s = raw.trim().toLowerCase();
+  if (!s) return 'open';
+  if (s.includes('trắc nghiệm') || s.includes('trac nghiem') || s === 'mcq') return 'multiple_choice';
+  if (s.includes('đúng/sai') || s.includes('đúng sai') || s.includes('dung sai') || s === 'tf') return 'true_false';
+  if (s.includes('điền') || s.includes('dien') || s.includes('khuyết')) return 'fill_blank';
+  if (s.includes('sắp xếp') || s.includes('sap xep') || s.includes('thứ tự')) return 'ordering';
+  if (s.includes('thử thách') || s.includes('thu thach') || s.includes('nhiệm vụ')) return 'challenge';
+  return 'open';
+}
 
 function escapeHtml(str: string): string {
   return str
@@ -65,6 +84,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   const [colQuestion, setColQuestion] = useState<number>(1);
   const [colAnswer, setColAnswer] = useState<number>(2);
   const [colExplanation, setColExplanation] = useState<number>(3);
+  const [colType, setColType] = useState<number>(-1);
+  const [colOptions, setColOptions] = useState<number>(-1);
 
   // Paste state
   const [pasteText, setPasteText] = useState('');
@@ -91,6 +112,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       setColQuestion(findCol(['câu hỏi', 'nội dung', 'nhiệm vụ', 'đề'], maxCols > 1 ? 1 : -1));
       setColAnswer(findCol(['đáp án', 'trả lời', 'kết quả'], maxCols > 2 ? 2 : -1));
       setColExplanation(findCol(['giải thích', 'ghi chú', 'hướng dẫn'], maxCols > 3 ? 3 : -1));
+      setColType(findCol(['dạng', 'loại'], -1));
+      setColOptions(findCol(['lựa chọn', 'phương án', 'đáp án a'], -1));
     }
   };
 
@@ -114,8 +137,10 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   };
 
   const handleDownloadEmptyTemplate = () => {
-    const ws = XLSX.utils.aoa_to_sheet([['Số thứ tự', 'Câu hỏi', 'Đáp án', 'Giải thích']]);
-    ws['!cols'] = [{ wch: 14 }, { wch: 48 }, { wch: 28 }, { wch: 36 }];
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['Số thứ tự', 'Câu hỏi', 'Đáp án', 'Giải thích', 'Dạng câu hỏi', 'Các lựa chọn (ngăn cách ;)'],
+    ]);
+    ws['!cols'] = [{ wch: 12 }, { wch: 44 }, { wch: 24 }, { wch: 30 }, { wch: 18 }, { wch: 38 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Danh_sach_cau_hoi');
     XLSX.writeFile(wb, 'mau_nhap_cau_hoi_vong_quay.xlsx');
@@ -130,7 +155,14 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   }, [rawRows, hasHeaderRow]);
 
   const previewRows: ParsedPreviewRow[] = useMemo(() => {
-    let dataMatrix: { slotLabel: string; questionText: string; answerText: string; explanationText: string }[] = [];
+    let dataMatrix: {
+      slotLabel: string;
+      questionText: string;
+      answerText: string;
+      explanationText: string;
+      typeRaw: string;
+      optionsRaw: string;
+    }[] = [];
 
     if (sourceTab === 'excel') {
       const startIdx = hasHeaderRow ? 1 : 0;
@@ -140,6 +172,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         questionText: colQuestion >= 0 ? (row[colQuestion] || '').trim() : '',
         answerText: colAnswer >= 0 ? (row[colAnswer] || '').trim() : '',
         explanationText: colExplanation >= 0 ? (row[colExplanation] || '').trim() : '',
+        typeRaw: colType >= 0 ? (row[colType] || '').trim() : '',
+        optionsRaw: colOptions >= 0 ? (row[colOptions] || '').trim() : '',
       }));
     } else {
       const lines = pasteText
@@ -164,6 +198,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             questionText: parts[0],
             answerText: '',
             explanationText: '',
+            typeRaw: '',
+            optionsRaw: '',
           };
         }
         return {
@@ -171,6 +207,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           questionText: parts[1] || '',
           answerText: parts[2] || '',
           explanationText: parts[3] || '',
+          typeRaw: parts[4] || '',
+          optionsRaw: parts[5] || '',
         };
       });
     }
@@ -185,12 +223,15 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
     return dataMatrix.map((item, idx) => {
       const key = item.slotLabel.toLowerCase();
+      const qType = item.optionsRaw && !item.typeRaw ? 'multiple_choice' : parseQuestionTypeCell(item.typeRaw);
       return {
         rowIndex: idx + 1,
         slotLabel: item.slotLabel,
+        questionType: qType,
         questionText: item.questionText,
         answerText: item.answerText,
         explanationText: item.explanationText,
+        optionsRaw: item.optionsRaw,
         hasMissingLabel: item.slotLabel.length === 0,
         hasMissingQuestion: item.questionText.length === 0,
         isDuplicateLabel: item.slotLabel.length > 0 && (seen.get(key) || 0) > 1,
@@ -204,6 +245,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     colQuestion,
     colAnswer,
     colExplanation,
+    colType,
+    colOptions,
     pasteText,
     pasteDelimiter,
   ]);
@@ -227,6 +270,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     nextSlots.forEach((s) => slotMapByLabel.set(s.label.trim().toLowerCase(), s));
     const nextQuestions: Record<string, QuestionItem> = {};
     const now = Date.now();
+    const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
     previewRows.forEach((row, idx) => {
       const effectiveLabel = row.slotLabel || String(nextSlots.length + 1);
@@ -243,16 +287,59 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         slotMapByLabel.set(key, targetSlot);
       }
 
-      if (row.questionText || row.answerText || row.explanationText) {
-        nextQuestions[targetSlot.id] = {
+      if (row.questionText || row.answerText || row.explanationText || row.optionsRaw) {
+        const qItem: QuestionItem = {
           id: createId('q'),
           slotId: targetSlot.id,
           slotLabel: targetSlot.label,
+          questionType: row.questionType,
           contentHtml: row.questionText ? `<p>${escapeHtml(row.questionText)}</p>` : '',
           answerHtml: row.answerText ? `<p>${escapeHtml(row.answerText)}</p>` : '',
           explanationHtml: row.explanationText ? `<p>${escapeHtml(row.explanationText)}</p>` : '',
           updatedAt: now + idx,
         };
+
+        if (row.questionType === 'multiple_choice' && row.optionsRaw) {
+          const splitOpts = row.optionsRaw
+            .split(/[;|]/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 6);
+          if (splitOpts.length >= 2) {
+            const opts = splitOpts.map((text, oIdx) => ({
+              id: createId('opt'),
+              label: letters[oIdx],
+              text,
+            }));
+            const ansClean = row.answerText.trim().toLowerCase();
+            const matched =
+              opts.find((o) => o.label.toLowerCase() === ansClean) ||
+              opts.find((o) => o.text.toLowerCase() === ansClean) ||
+              opts[0];
+            qItem.options = opts;
+            qItem.correctOptionId = matched?.id;
+          }
+        } else if (row.questionType === 'true_false') {
+          const ansLow = row.answerText.trim().toLowerCase();
+          qItem.trueFalseAnswer = !(ansLow === 'sai' || ansLow === 'false' || ansLow === 's');
+        } else if (row.questionType === 'fill_blank' && row.answerText) {
+          qItem.acceptedAnswers = row.answerText
+            .split(/[;|]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        } else if (row.questionType === 'ordering' && row.optionsRaw) {
+          const steps = row.optionsRaw
+            .split(/[;|]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (steps.length >= 2) {
+            qItem.orderingItems = steps.map((text) => ({ id: createId('ord'), text }));
+          }
+        } else if (row.questionType === 'challenge') {
+          qItem.challengeTimeSec = 30;
+        }
+
+        nextQuestions[targetSlot.id] = qItem;
       }
     });
 
@@ -383,7 +470,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                   </div>
 
                   {/* Column mapping */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Cột Số thứ tự
@@ -445,6 +532,42 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                       <select
                         value={colExplanation}
                         onChange={(e) => setColExplanation(Number(e.target.value))}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                      >
+                        <option value={-1}>-- Không có --</option>
+                        {columnOptions.map((c) => (
+                          <option key={c.index} value={c.index}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Cột Dạng câu hỏi (tùy chọn)
+                      </label>
+                      <select
+                        value={colType}
+                        onChange={(e) => setColType(Number(e.target.value))}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                      >
+                        <option value={-1}>-- Mặc định Tự luận --</option>
+                        {columnOptions.map((c) => (
+                          <option key={c.index} value={c.index}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Cột Các lựa chọn (A; B; C; D)
+                      </label>
+                      <select
+                        value={colOptions}
+                        onChange={(e) => setColOptions(Number(e.target.value))}
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"
                       >
                         <option value={-1}>-- Không có --</option>
@@ -556,11 +679,12 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
                     <tr>
-                      <th className="py-2.5 px-3 font-semibold w-24">Số / Nhãn ô</th>
+                      <th className="py-2.5 px-3 font-semibold w-20">Số</th>
+                      <th className="py-2.5 px-3 font-semibold w-28">Dạng câu</th>
                       <th className="py-2.5 px-3 font-semibold">Câu hỏi</th>
-                      <th className="py-2.5 px-3 font-semibold w-40">Đáp án</th>
-                      <th className="py-2.5 px-3 font-semibold w-40">Giải thích</th>
-                      <th className="py-2.5 px-3 font-semibold w-32">Kiểm tra</th>
+                      <th className="py-2.5 px-3 font-semibold w-36">Đáp án</th>
+                      <th className="py-2.5 px-3 font-semibold w-36">Giải thích</th>
+                      <th className="py-2.5 px-3 font-semibold w-28">Kiểm tra</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -577,6 +701,9 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                       >
                         <td className="py-2 px-3 font-mono font-semibold text-slate-900 tabular-nums">
                           {row.slotLabel || <span className="text-slate-400 italic">Tự đánh số</span>}
+                        </td>
+                        <td className="py-2 px-3 text-slate-700 font-medium">
+                          {QUESTION_TYPE_META[row.questionType].shortLabel}
                         </td>
                         <td className="py-2 px-3 text-slate-800">
                           {row.questionText || (
